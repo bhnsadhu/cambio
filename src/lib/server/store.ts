@@ -15,7 +15,8 @@ import { recordRound } from "./social";
  * commit loses the race, and we simply reload and re-run the reducer against
  * the winner's state. The reducer then decides whether the late action is
  * still legal ("too late, that card is gone") — so nothing is dropped or
- * applied twice, and the outcome is exactly what the rules say.
+ * applied twice. Bots return to their planner after a conflict, as the
+ * original move may now be legal but harmful.
  */
 
 export interface GameRow {
@@ -107,12 +108,21 @@ export interface ActionOutcome {
   result: ApplyResult;
 }
 
-/** Apply one action with compare-and-swap retries. Throws GameError for illegal moves. */
-export async function runAction(gameId: string, env: ActionEnvelope | IdentityEnvelope): Promise<ActionOutcome> {
+/** Apply a player action with retries, or a bot plan only against its original snapshot. */
+export async function runAction(gameId: string, env: ActionEnvelope | IdentityEnvelope, plannedVersion?: number): Promise<ActionOutcome> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const row = await loadById(gameId);
     if (!row) throw new GameError("NOT_FOUND", "This table no longer exists.");
-    const result = applyAction(row.state, env, engineCtx());
+    const ctx = engineCtx();
+    if (plannedVersion !== undefined) {
+      // The top card could have changed, or the window could have expired
+      // during the read even when the version stayed the same.
+      const until = row.state.stickWindowUntil;
+      if (row.version !== plannedVersion || (env.action.type === "stick" && until != null && ctx.now >= until)) {
+        throw new GameError("STALE_BOT_PLAN", "The table changed. Reconsider the move.");
+      }
+    }
+    const result = applyAction(row.state, env, ctx);
     if (!result.changed) return { row, result };
     const v = await commit(row, result.state);
     if (v !== null) {
@@ -125,6 +135,7 @@ export async function runAction(gameId: string, env: ActionEnvelope | IdentityEn
       }
       return { row: { ...row, version: v, state: result.state }, result };
     }
+    if (plannedVersion !== undefined) throw new GameError("STALE_BOT_PLAN", "The table changed. Reconsider the move.");
     await new Promise((r) => setTimeout(r, 15 + attempt * 20));
   }
   throw new Error("The table is busy; try again.");

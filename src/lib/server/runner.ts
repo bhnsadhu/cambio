@@ -5,7 +5,7 @@ import { planBots, type BotPlan } from "@/lib/game/bots";
 import { GameError } from "@/lib/game/engine";
 import { rpc } from "./db";
 import { newId } from "./ids";
-import { loadById, runAction } from "./store";
+import { loadById, runAction, type GameRow } from "./store";
 
 /**
  * Drives the house bots for one game.
@@ -51,15 +51,19 @@ export function spawnBots(gameId: string) {
   }
 }
 
+function plansFor(row: GameRow, now: number) {
+  // A pause, lease handoff or worker restart must not give a missed stick
+  // another roll. A fresh round still gets independent decisions and delays.
+  return planBots(row.state, now, (intent) => {
+    const h = createHash("sha1").update(`${row.id}:${row.state.round}:${intent}`).digest();
+    return h.readUInt32BE(0) / 2 ** 32;
+  });
+}
+
 export async function runBots(gameId: string): Promise<void> {
   let renewAt = Date.now() + RENEW_AFTER_MS;
   const acquired = await rpc<boolean>("game_bot_lease", { p_id: gameId, p_seconds: LEASE_SECONDS });
   if (!acquired) return;
-  const salt = newId();
-  const jitter = (intent: string) => {
-    const h = createHash("sha1").update(salt + intent).digest();
-    return h.readUInt32BE(0) / 2 ** 32;
-  };
   const waitedSince = new Map<string, number>();
   const started = Date.now();
   let lastActedAt = 0;
@@ -73,36 +77,52 @@ export async function runBots(gameId: string): Promise<void> {
       const row = await loadById(gameId);
       if (!row) return;
       const now = Date.now();
-      const plans = planBots(row.state, now, jitter);
+      const plans = plansFor(row, now);
       if (plans.length === 0) return;
 
-      // Fire anything whose delay has elapsed; otherwise wait for the earliest.
+      // Several reactions can be due after a slow load or the action gap.
+      // The earliest one wins, even if that bot sits later in the array.
       let ready: BotPlan | null = null;
+      let earliest = Infinity;
       let soonest = renewAt;
       for (const plan of plans) {
         // Countdown plans already subtract the elapsed time on every pass.
         // Only a bot's thinking time runs from when it first chose the move.
         let since = now;
         if (plan.action.type === "timeout" || plan.action.type === "advance") {
+          // An expired turn or sticking window closes before any late move,
+          // even if a slow read made several reactions overdue together.
+          if (plan.delayMs === 0) {
+            ready = plan;
+            break;
+          }
           soonest = Math.min(soonest, now + RECHECK_MS);
         } else {
           since = waitedSince.get(plan.intent) ?? now;
           waitedSince.set(plan.intent, since);
         }
         const readyAt = since + plan.delayMs;
-        if (readyAt <= now && !ready) ready = plan;
+        if (readyAt <= now && readyAt < earliest) {
+          ready = plan;
+          earliest = readyAt;
+        }
         soonest = Math.min(soonest, readyAt);
       }
       for (const key of waitedSince.keys()) if (!plans.some((p) => p.intent === key)) waitedSince.delete(key);
 
       if (ready) {
         const gap = lastActedAt + MIN_ACTION_GAP_MS - now;
-        if (gap > 0) await sleep(gap);
+        if (gap > 0) {
+          await sleep(gap);
+          continue; // The discard or a power target could have changed.
+        }
         try {
-          await runAction(gameId, { actionId: `bot-${newId()}`, playerId: ready.playerId, action: ready.action });
+          await runAction(gameId, { actionId: `bot-${newId()}`, playerId: ready.playerId, action: ready.action }, row.version);
         } catch (e) {
           if (!(e instanceof GameError)) throw e;
-          // State moved under us (a human acted first). Re-plan on the next loop.
+          // Keep elapsed thinking time when a concurrent move changed the
+          // version. Only intents still present on the next pass will use it.
+          if (e.code === "STALE_BOT_PLAN") continue;
         }
         lastActedAt = Date.now();
         waitedSince.delete(ready.intent);
@@ -114,7 +134,7 @@ export async function runBots(gameId: string): Promise<void> {
     await rpc("game_bot_release", { p_id: gameId }).catch(() => {});
     // Close the tiny window where a human acted while we were shutting down.
     const row = await loadById(gameId).catch(() => null);
-    if (row && planBots(row.state, Date.now(), jitter).length > 0 && Date.now() - started < MAX_WALL_MS) {
+    if (row && plansFor(row, Date.now()).length > 0 && Date.now() - started < MAX_WALL_MS) {
       spawnBots(gameId);
     }
   }
