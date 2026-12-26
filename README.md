@@ -71,17 +71,17 @@ Every action is a pure function from the secret game state to a new state. The s
 
 **Bots that only know what a human could know.** A bot's strategy receives an observation of its own seat's memory, its own draws, private power reveals and public movements, never the deck order or another seat's cards. The test suite throws on any attempted secret read. The three levels differ in memory and how often they use the full strategy (50%, 75% and 100% of tactical opportunities), measured at 49.9%, 75.1% and 100% in an instrumented audit. See [docs/bots.md](docs/bots.md).
 
-**Proving the bots, not asserting it.** The evaluation was committed with its hypotheses before any code ran. Over 800 rounds per matchup, hard won **63.3%** of the win share against medium (95% interval 60.2% to 66.3%) and medium **78.3%** against easy (75.6% to 81.0%). Removing memory dropped a hard bot to **37.6%** against full hard. And one hypothesis was refuted: the bots' Cambio calls, made at an average 87.0% belief of winning, **won only 54.0%**.
+**Separating strategy from speed.** The [original experiments](docs/experiments/bot-evaluation.md) compared identical deals with the seat order reversed and gave everyone equal time to act. The chart shows that baseline. The [current comparison](docs/bots.md#measuring-the-levels) uses new deals and also checks each updated level against its predecessor.
 
 ![Win share by matchup with 95% intervals: hard beats medium and medium beats easy, each interval well clear of an even split](docs/images/win-share.svg)
 
 ## Results
 
-- **384 unit and integration tests in 36 files** (Vitest). The rules engine has no I/O, so rules are tested as pure functions, along with hidden-information projections, bot fairness and Postgres functions.
-- **109 Playwright tests in 29 files** covering table flow, seat and host management, presence, notifications, accounts, and the leaderboard.
-- **Bot ladder, 800 rounds per matchup on fresh seeds:** hard beats medium 63.0%, medium beats easy 80.2%, easy beats a minimal beginner reference 55.2% and medium beats it 73.7%. Hard reaches 78.4% against the beginner, **missing its 85% target**.
-- **Learned bots:** a learned call model cut calibration error (ECE) from **0.310 to 0.086**, and learned actions helped medium (54.7%) and hard (58.8%) against their hand-written selves but not easy. They stay off: with learned calls, a bot called Cambio on a hand it knew was losing, and with learned actions one existing behavior test failed.
-- **Reproducible:** `npm run results` regenerates every table and chart from scratch, byte-identical across runs.
+- **402 tests passed across 38 Vitest files.** They check which faces a seat can see, when a bot can call, how the deck stays intact and what happens if two players act at once.
+- The browser suite contains **116 tests in 32 files**. It covers guest seats, accounts, live play and motion, including playing a card while it is still moving on a phone.
+- **7,200 simulated rounds** across nine matchups. Against a [beginner reference](src/lib/game/reference-beginner.ts), Easy took **57.1%** of the win share, Medium **76.9%** and Hard **87.6%**. Medium took **82.1%** against Easy. Hard took **65.8%** against Medium.
+- **Hard improved from 80.1% to 87.6%** against that same reference on paired deals. Medium and Hard now use their own trained models to weigh draw options. The shared rules still handle powers, sticks, gifts and Cambio calls. That preserves a winning blind swap the broader experiment missed.
+- Run `npm run check:levels` to [repeat the comparisons](scripts/levels/check-live.ts) and see the 95% intervals. The original experiments have separate [results and methods](docs/experiments/bot-evaluation.md).
 
 ![Hard with one ability removed, against full hard: removing memory costs the most, then inference from public keeps, the Cambio gate and card counting](docs/images/ablations.svg)
 
@@ -139,9 +139,9 @@ e2e/              Playwright specs
 **Known limits**
 
 - No evidence from real players on whether the bots feel right or fun.
-- Hard misses its own target against a beginner reference, and learned calls need a guard before they are safe.
-- The bots' Cambio calls are overconfident: they believe 87.0% and win 54.0%.
-- Reaction speed is set by constants, not measured.
+- Medium earned **51.4%** of the win share against its earlier version. The 95% interval includes 50%, so that comparison is inconclusive.
+- In the original evaluation, bots won **54.0%** of their calls with a mean estimate of **87.0%**. The experimental call model sometimes chose a known losing hand and remains disabled.
+- Simulations equalize reaction times. Network delays can change who reaches a match first in a live game.
 
 **Next:** guard the learned call model with the gate's safety rules, play-test the bots with real people, and time bot decisions under live traffic.
 
