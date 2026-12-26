@@ -25,8 +25,8 @@ export interface GameHook {
 }
 
 const POLL_MS = 5000;
-// The fallback must be quicker than the final sticking window, including
-// when a realtime connection silently stops delivering table updates.
+// A missed realtime update must not cost a player the five-second opening
+// peek or the four-second final sticking window.
 const PLAY_POLL_MS = 1000;
 const NUDGE_AFTER_MS = 6000;
 
@@ -171,7 +171,9 @@ export function useGame(code: string): GameHook {
     };
   }, [code, acceptPublic, refresh]);
 
-  const activeRound = view?.public.phase === "playing" || view?.public.phase === "final";
+  const phase = view?.public.phase;
+  const activeRound = phase === "playing" || phase === "final"
+    || (!!me && (phase === "ready" || phase === "peek"));
   useEffect(() => {
     const poll = setInterval(() => void refresh(), activeRound ? PLAY_POLL_MS : POLL_MS);
     return () => clearInterval(poll);

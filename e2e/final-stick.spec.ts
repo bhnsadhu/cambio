@@ -59,6 +59,8 @@ test("the final player sticks consecutive cards after placing the last card, bef
   const fixture = await finalTable(page);
   const actions = page.getByRole("region", { name: "Round actions" });
   const results = page.getByRole("dialog", { name: "Round results", exact: true });
+  await expect(actions).toContainText("5 of spades · 5 points");
+  await expect(actions).toContainText("on the pile to end your turn");
   await actions.getByRole("button", { name: /^Place .* on the pile$/ }).click();
   await expect(actions.getByText("Last call for sticks.", { exact: true })).toBeVisible();
   await expect(results).toHaveCount(0);
@@ -76,6 +78,8 @@ test("the final player sticks consecutive cards after placing the last card, bef
 test("a matching card revealed by the final power remains clickable throughout the sticking window", async ({ page }) => {
   const fixture = await finalTable(page, "7");
   const actions = page.getByRole("region", { name: "Round actions" });
+  await expect(actions).toContainText("7 of spades · 7 points");
+  await expect(actions).toContainText("on the pile to peek at one of your cards");
   await actions.getByRole("button", { name: /^Place .* on the pile$/ }).click();
   await fixture.hand.getByRole("button", { name: /^Peek this card/ }).first().click();
   await expect(actions.getByText("Last call for sticks.", { exact: true })).toBeVisible();
@@ -91,6 +95,7 @@ test("a matching card revealed by the final power remains clickable throughout t
 test("fallback polling shows another player's final placement in time to stick", async ({ page }) => {
   const fixture = await finalTable(page, "5", 0);
   const actions = page.getByRole("region", { name: "Round actions" });
+  await expect(actions).not.toContainText("5 of spades");
   fixture.remotePlace();
   await expect(actions.getByText("Last call for sticks.", { exact: true })).toBeVisible({ timeout: 2_500 });
   await fixture.hand.getByRole("button", { name: /^Stick this card/ }).first().click();

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useClock } from "@/lib/client/useClock";
 import type { Action, Card, PlayerPublic, PlayerView, PowerKind } from "@/lib/game/types";
-import { shortLabel } from "@/lib/game/cards";
+import { cardLabel, cardValue, powerOf, shortLabel } from "@/lib/game/cards";
+import { describePower, OPENING_PEEK_MS } from "@/lib/game/engine";
 import type { GameHook } from "@/lib/client/useGame";
 import { usePositions } from "@/lib/client/positions";
 import { setPref, usePrefs } from "@/lib/client/prefs";
@@ -41,10 +42,8 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
   // so the deal never reads as a fresh hand arriving after the peek.
   const settling = pub.phase === "ready" || pub.phase === "peek";
   const dealTick = useClock(120, settling && !pub.paused);
-  const dealing =
-    settling &&
-    pub.dealingUntil !== null &&
-    (pub.paused ? (pub.pausedAt ?? 0) : dealTick + game.skew) < pub.dealingUntil;
+  const dealNow = pub.paused ? (pub.pausedAt ?? pub.serverNow) : dealTick ? dealTick + game.skew : pub.serverNow;
+  const dealing = settling && pub.dealingUntil !== null && dealNow < pub.dealingUntil;
 
   const mine = pub.players.find((p) => p.id === me) ?? null;
   const turnPlayer = pub.turn ? pub.players.find((p) => p.id === pub.turn!.playerId) ?? null : null;
@@ -222,9 +221,10 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
     return ids;
   }, [announcement]);
 
-  // The ready check runs at the dealt table: cards are down, face down, and
-  // the round waits on the last seat to say it is in.
   const readyCheck = pub.phase === "ready";
+  const readySeconds = readyCheck && pub.readyDeadline !== null
+    ? Math.max(0, Math.ceil((pub.readyDeadline - dealNow) / 1000))
+    : null;
   const imReady = !!mine && pub.readyIds.includes(mine.id);
   const waitingOn = pub.players.filter((p) => !pub.readyIds.includes(p.id));
   /**
@@ -241,14 +241,14 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
       }
     : readyCheck
     ? {
-        title: imReady
+        title: imReady || !mine
           ? (waitingOn.length
               ? <>Waiting on {waitingOn.map((p) => p.name).join(", ")}.</>
               : <>Everyone is ready.</>)
-          : "Cards are down. Ready when you are.",
-        detail: imReady
-          ? "The peek opens for the whole table at once, the moment the last seat is in."
-          : "Your four cards are dealt, face down. Say you are ready, and once everyone has, you all get five seconds to memorize your bottom two.",
+          : "Ready for the opening peek?",
+        detail: mine
+          ? `Once everyone is ready or time runs out, you have ${OPENING_PEEK_MS / 1000} seconds to memorize your bottom two cards.`
+          : "The opening peek starts when everyone is ready or time runs out.",
       }
     : armed && pub.discardTop
     ? {
@@ -324,6 +324,11 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
               <>
                 <span className="t-sub text-ink-3">
                   {pub.readyIds.length} of {pub.players.length} ready
+                  {!dealSettling && readySeconds !== null ? (
+                    <span role="timer" className="tnum block font-medium text-ink-2">
+                      {readySeconds > 0 ? `Starts in ${readySeconds}s` : "Starting…"}
+                    </span>
+                  ) : null}
                 </span>
                 <Button
                   variant={imReady ? "secondary" : "primary"}
@@ -483,9 +488,17 @@ function describeStatus(
           detail: <>Their {slotOf(selected)}{ordinalSuffix(slotOf(selected))} card is discarded and they are left holding whatever you drew. Click it again, or confirm.</>,
         };
       }
+      const drawn = view.private?.drawnCard;
+      if (!drawn) return { title: "Drawing a card." };
+      const points = cardValue(drawn);
+      const power = powerOf(drawn);
+      const canUsePower = power && (power === "peekOwn" || pub.players.some((p) => p.id !== mine.id && p.cardCount > 0));
+      const effect = canUsePower
+        ? power === "blindSwap" ? "swap two cards without looking" : describePower(power)
+        : "end your turn";
       return {
-        title: "Keep it, place it, or hand it on?",
-        detail: "Click one of your own cards to swap it in, or any other player's card to push it onto them. Either way the card's power is lost. Or place it on the pile and use the power.",
+        title: `${cardLabel(drawn)} · ${points} ${Math.abs(points) === 1 ? "point" : "points"}`,
+        detail: `Choose a card in any hand to replace, or place this one on the pile to ${effect}.`,
       };
     }
     case "power":

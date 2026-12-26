@@ -4,7 +4,7 @@ import { Avatar } from "./Avatar";
 import { useNotify } from "./Notification";
 import { useState } from "react";
 import type { BotDifficulty, PublicView } from "@/lib/game/types";
-import { BOT_NAMES } from "@/lib/game/engine";
+import { BOT_NAMES, READY_TIMEOUT_MS } from "@/lib/game/engine";
 import { SITE_URL } from "@/lib/site";
 import { PlayerRankBadge, PlayerSocial } from "./PlayerSocial";
 import { Button, Chip, DifficultyPicker, Pip, PlayerName } from "./ui";
@@ -62,7 +62,7 @@ export function Lobby({
               <Button variant="primary" size="lg" disabled={busy} onClick={onStart}>Start round</Button>
               <p className="t-footnote text-ink-3 xl:text-right">
                 {open === 0 ? "All four seats are taken." : open === 1 ? "One bot will fill the last seat." : `${open} bots will fill the empty seats.`}
-                {" "}Starting deals the cards; the round itself waits on every seat to say ready.
+                {" "}After the deal, the opening peek starts when everyone is ready or after {READY_TIMEOUT_MS / 1000} seconds.
               </p>
             </>
           ) : (
