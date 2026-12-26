@@ -21,15 +21,22 @@ const FROZEN: BotStrategy = { callPolicy: "gate_v1", actionPolicy: "rules_v1" };
 /** What a live seat of this level plays, spelled out as a strategy object. */
 const liveStrategy = (level: BotDifficulty): BotStrategy => ({ callPolicy: LIVE_CALL_POLICY, actionPolicy: LIVE_ACTION_POLICY[level], actionModelShare: LIVE_ACTION_MIX[level] });
 
-describe("frozen bot policies", () => {
-  it("live tables play the frozen policies", () => {
+describe("live and frozen bot policies", () => {
+  it("reserves learned decisions for uncertain draws at the two higher levels", () => {
     expect(LIVE_CALL_POLICY).toBe("gate_v1");
-    expect(LIVE_ACTION_POLICY).toEqual({ easy: "rules_v1", medium: "rules_v1", hard: "rules_v1" });
+    expect(LIVE_ACTION_POLICY).toEqual({ easy: "rules_v1", medium: "draw_v1", hard: "draw_v1" });
     expect(callPolicyOf(undefined)).toBe(LIVE_CALL_POLICY);
     for (const level of BOT_DIFFICULTIES) {
       expect(actionPolicyOf(level, {})).toBe(LIVE_ACTION_POLICY[level]);
       expect(actionModelShareOf(level, {})).toBe(LIVE_ACTION_MIX[level]);
     }
+    const decisions = new Set<string>();
+    for (let seed = 1; seed <= 4; seed++) {
+      playRound(seed, LEVELS, undefined, {
+        observer: { modelDecision: ({ level, kind }) => { decisions.add(`${level}:${kind}`); } },
+      });
+    }
+    expect(decisions).toEqual(new Set(["medium:decide", "hard:decide"]));
   });
 
   it("naming the frozen policies plays exactly the rounds the frozen bots play, and an observer changes no decision", () => {

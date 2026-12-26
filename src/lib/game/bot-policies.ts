@@ -22,12 +22,11 @@ import actionMix from "./models/action-mix.json" with { type: "json" };
 export const LIVE_CALL_POLICY: CallPolicy = "gate_v1";
 
 /**
- * The live action policy per level, and for a level on model_v1 its action
- * mix: the share of its focused decisions that use the learned action model,
- * with rules_v1 on the rest. A level on rules_v1 ignores its mix.
+ * How often to re-rank an eligible, focused decision. Easy keeps its
+ * short-memory rules. Medium and Hard only re-rank uncertain draws.
  */
-export const LIVE_ACTION_POLICY: Record<BotDifficulty, ActionPolicy> = { easy: "rules_v1", medium: "rules_v1", hard: "rules_v1" };
-export const LIVE_ACTION_MIX: Record<BotDifficulty, number> = { easy: 0, medium: 0, hard: 0 };
+export const LIVE_ACTION_POLICY: Record<BotDifficulty, ActionPolicy> = { easy: "rules_v1", medium: "draw_v1", hard: "draw_v1" };
+export const LIVE_ACTION_MIX: Record<BotDifficulty, number> = { easy: 0, medium: 1, hard: 1 };
 
 export function callPolicyOf(strategy?: BotStrategy): CallPolicy {
   return strategy?.callPolicy ?? LIVE_CALL_POLICY;

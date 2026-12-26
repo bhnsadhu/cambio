@@ -38,14 +38,17 @@ function decisionFixtures() {
   return { cases, me, ctx };
 }
 
-describe("50 / 75 / 100 percent strategic decisions", () => {
+describe.each(["live", "frozen"])("%s 50 / 75 / 100 percent strategic decisions", (policy) => {
   it.each([
     ["easy", 50], ["medium", 75], ["hard", 100],
   ] as const)("%s uses the strongest choice on %i of 100 evenly sampled opportunities", (level, expected) => {
     const { cases, me, ctx } = decisionFixtures();
     for (const fixture of cases) {
-      // The strongest choice here is rules_v1's, so the frozen policies are named.
-      Object.assign(fixture.state.players.find((p) => p.id === me)!, { difficulty: level, strategy: { ...FROZEN_POLICIES } });
+      // These are clear tactical wins. The live draw model must preserve
+      // them, including the seven-point replacement and blind swap.
+      const bot = fixture.state.players.find((p) => p.id === me)!;
+      bot.difficulty = level;
+      if (policy === "frozen") bot.strategy = { ...FROZEN_POLICIES };
       let strong = 0;
       for (let sample = 0; sample < 100; sample++) {
         const jitter = (key: string) => key.includes(":skill:") ? (sample + 0.5) / 100 : 0.99;

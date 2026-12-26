@@ -1,4 +1,4 @@
-# Bot AI
+# House bots
 
 How the house bots decide, what they are allowed to know, and how their strength is measured. Back to the [README](../README.md). The full evaluation, with its hypotheses, intervals and data, is in [the bot evaluation](experiments/bot-evaluation.md).
 
@@ -12,41 +12,42 @@ All difficulties use the same rules engine as humans. Fairness tests change hidd
 | **Medium, 75%** | Uses the full strategy on three quarters of its tactical opportunities. Remembers its own revealed cards plus six opponent cards, counts public discards, and makes targeted attacks and swaps, with occasional lapses. |
 | **Hard, 100%** | Always uses the full strategy and retains every legitimately observed face. Counts every seen card, infers likely quality from public keeps and pushes, compares moves against every opponent, sets up matching sticks, and avoids discards that could let opponents shed cards. Fastest reactions. |
 
-Measured against these descriptions in 300 instrumented rounds of the frozen bots on fresh seeds ([the audit](experiments/bot-evaluation.md#h14-the-frozen-bots-measured-against-the-docs)):
+## How a level chooses a move
 
-| Documented | Easy | Medium | Hard |
-| --- | --- | --- | --- |
-| Share of opportunities played with the full strategy (50%, 75%, 100%) | 49.9% of 17,747 (49.2% to 50.7%) | 75.1% of 17,255 (74.4% to 75.7%) | 16,377 of 16,377 |
-| Memory | Never more than 2 faces | Never more than 3 opponent faces (the cap is six), no own face forgotten while in hand | No remembered face forgotten while still on the table |
-| Sticks the full strategy would make that the bot did not try | 55.3% of 847 | 27.3% of 1,340 | 0 of 1,156 |
-| Powers the full strategy would use that the bot skipped | 52.8% of 892 | 29.9% of 686 | 0 of 557 |
-| Draws kept without checking what they replace | 641 | 270 | 0 |
-| Reaction speed | Not measured validly | | |
+The percentages control how often a seat applies its full strategy to a replacement, power, stick or gift. Rechecking a position after a pause or a change of server worker keeps the same roll. Easy often overlooks a useful play. Medium has fewer lapses. Hard evaluates every opportunity. A stick requires a remembered match at all three levels.
 
-Reaction speed is what the code sets rather than a measurement: every delay is scaled by 1.35 for easy, 1 for medium and 0.7 for hard, and sticks wait 3.2 to 5.2 seconds for easy, 2.0 to 3.4 for medium and 1.2 to 2.1 for hard. The audit's delay checks were void because of a reporting bug in the instrumentation, since fixed. Every call in the audit passed the gate, no planned stick targeted a card the bot did not remember, and no effort roll changed between planning passes.
+Easy uses the tactical rules throughout. On focused draws, Medium takes a known replacement chosen by the rules. Hard compares smaller trades against alternatives and keeps a known swing of seven points or more. Both preserve a discard that sets up a remembered stick. For the remaining choices, each level's own model ranks up to six moves from the same information available to that player. The ranking cannot override the rules to put an equal or worse card into a known slot in its own hand or an equal or better one into an opponent's known slot.
 
-Against each other and against a beginner reference player that exists only in the evaluation (it keeps only its opening peek, swaps a lower draw into its highest known slot, never sticks or uses powers, and calls when its known cards total 2 or less), over 800 rounds per matchup on fresh seeds, with the owner's targets ([the ladder](experiments/bot-evaluation.md#h15-the-owner-targets)):
-
-| Matchup | Target | Live bots (C0) | Tuned learned actions (A*, not live) |
-| --- | --- | --- | --- |
-| Easy vs beginner | 45% to 85% | 55.2% (52.2% to 58.2%), met | 56.4% (53.5% to 59.4%), met |
-| Medium vs beginner | 65% to 95% | 73.7% (71.1% to 76.3%), met | 78.5% (76.0% to 81.0%), met |
-| Hard vs beginner | at least 85% | 78.4% (75.9% to 81.0%), missed | 84.8% (82.6% to 87.0%), marginal |
-| Hard vs medium | 55% to 75% | 63.0% (59.9% to 66.1%), met | 58.8% (55.5% to 62.1%), met |
-| Medium vs easy | 65% to 90% | 80.2% (77.6% to 82.9%), met | 82.6% (80.3% to 85.0%), met |
-
-The percentages control use of the strongest strategy for replacements, powers, sticks, and giving cards; they are not win rates. All levels share the same counting and tactical evaluator. Missed opportunities remain missed on repeated planning passes with the same intent randomness. Bots only stick remembered matches, so easy's mistakes do not create endless blind guess penalties.
+The draw policy is `draw_v1` in [bots.ts](../src/lib/game/bots.ts). Powers, sticks and gifts keep the shared evaluator. In particular, a jack or queen can swap cards between two opponents to take the lead. The earlier experiment that let the model decide powers missed this move. The [original evaluation](experiments/bot-evaluation.md) still uses its explicit frozen rules and model configurations.
 
 All three levels use the same Cambio rule. A deterministic belief rollout compares the bot's estimated hand against every opponent, including their best improving replacement on one final draw. Calling requires an estimated lead, at least 64% winning belief and 80% belief of winning or finishing within one point. There is no random call, absolute score cutoff, or late round fallback. Hard's information is better; its permission to call recklessly is not greater. The reducer checks the assessment again on every commit attempt, so a human stick or concurrent update can cancel an obsolete call.
 
-These probabilities are decision estimates, not calibrated promises: unseen cards and opponents' final turn powers can still overturn a lead. In 192 complete rounds with equal reaction speeds and reversed seatings (seeds 1 to 24 and an independent set, 101 to 124), hard earned 64.5 winning shares against medium's 31.5, with mean scores 5.06 versus 7.40. Medium earned 82.5 shares against easy's 13.5, with mean scores 6.05 versus 12.43. Tied wins divide the share. Every actual Cambio call passed the belief gate. Tests fail on an unfinished round, illegal move, lost or duplicated card, or reversed difficulty ordering. Run `BOT_BENCHMARK=1 npm test -- src/lib/game/bot-strength.test.ts --silent=false` to print the measurements.
+An opponent can still change the outcome on their final turn. In the [original benchmark](experiments/bot-evaluation.md) the bots won 54.0% of their calls despite an average estimated chance of 87.0%. The alternative call model sometimes called on a known losing hand. Every live level keeps `gate_v1`.
 
-The larger evaluation confirms the ordering and measures how far the beliefs are from calibrated. Over 800 rounds per matchup, hard won 63.3% of the win share against medium (95% interval 60.2% to 66.3%) and medium won 78.3% against easy (75.6% to 81.0%). Every call by the shipped bots passed the gate, yet only 1,440 of 2,668 won (54.0%), at an average belief of 87.0%. The gate still adds strength: a hard bot without it won 44.4% against full hard bots. Regenerate everything with `npm run results`.
+## Measuring the levels
 
-Every decision a bot makes also runs through two named policies, chosen per seat through its strategy object: call policy `gate_v1` (the belief gate above) and action policy `rules_v1` (the shared tactical evaluator). Learned alternatives, call policy `model_v1` and action policy `model_v1`, are trained per level from rollouts of seeded play, with features built only from what that level's seat may know, and run by a plain TypeScript forward pass. A level using a learned action policy keeps its effort rolls, lapses and memory; the model only re-ranks the moves it considers when focused, and its action mix sets on what share of those focused decisions it does so. Neither is live. On untouched test seeds the learned actions made medium and hard stronger but not clearly easy. A later per level switch, written after seeing that run, tuned the mix on validation seeds (easy 0.5, medium 1, hard 0.75) and tested it once on fresh seeds: no level got worse, the levels kept their order and identity, but with that setting live one existing test fails (hard skips a blind swap the frozen rules use to take the lead), so it did not go live ([results](experiments/bot-evaluation.md#per-level-go-live-results)). The learned call model, though far better calibrated, calls on hands it should know are lost when a position is far from its training data. Live tables use `gate_v1` for every level, and `rules_v1` for every level through the per level constants `LIVE_ACTION_POLICY` and `LIVE_ACTION_MIX` in `src/lib/game/bot-policies.ts`. The training is described in [ml/README.md](../ml/README.md) and the results in [the bot evaluation](experiments/bot-evaluation.md#learned-policies-results).
+Run `npm run check:levels` to replay [the live comparison](../scripts/levels/check-live.ts). It uses 400 deals (seeds 911001 through 911400), each played twice with the seats reversed. Every matchup has two seats per side. A tie splits the win. The harness gives every player the same reaction time so a fast stick alone cannot explain the difference. Intervals are 95% intervals over the paired deals.
 
-Cameron consistently uses the Quiff avatar; Camila uses Curls; Cami uses Ponytail. Camille fills the fourth bot seat if every human leaves during a round. Existing saved bot seats receive the same mapping when projected, and human avatar choices remain independent.
+The [beginner reference](../src/lib/game/reference-beginner.ts) remembers the two opening cards, replaces its highest known card with a lower draw, skips powers and never sticks. It is a simulated player. The targets come from the [original ladder](../scripts/levels/ladder.ts).
 
-Each move waits a randomized, human paced delay. The intent is checked again before it commits, so a bot never sticks a card a human already took.
+| Matchup | Target win share | Measured share | 95% interval |
+| --- | --- | --- | --- |
+| Easy vs beginner | 45% to 85% | 57.1% | 54.1% to 60.0% |
+| Medium vs beginner | 65% to 95% | 76.9% | 74.4% to 79.4% |
+| Hard vs beginner | At least 85% | 87.6% | 85.4% to 89.8% |
+| Medium vs Easy | 65% to 90% | 82.1% | 79.7% to 84.6% |
+| Hard vs Medium | 55% to 75% | 65.8% | 62.7% to 68.8% |
+
+On the same deals, the earlier rules alone earned 76.1% for Medium and 80.1% for Hard against the beginner. Hard earned 58.1% against its previous version (55.0% to 61.2%). Medium earned 51.4% against its previous version (48.2% to 54.5%), so a direct improvement for Medium remains uncertain. Easy kept the same decision rules.
+
+Across the two matchups between adjacent levels, Easy applied its full strategy on 36,644 of 73,397 recorded opportunities (49.9%), Medium on 96,013 of 130,362 (73.7%) and Hard on all 59,175. The harness counts each opportunity once and uses deterministic rolls. The [controlled tests](../src/lib/game/bot-difficulty.test.ts) check the exact 50%, 75% and 100% thresholds on evenly spaced inputs. Across all nine matchups, every one of the 2,012 bot calls passed the shared rule.
+
+## At the table
+
+Cameron uses Quiff, Camila uses Curls and Cami uses Ponytail. Camille fills the fourth bot seat if every human leaves during a round. Existing saved bot seats receive the same mapping when projected, and human avatar choices remain independent.
+
+Easy takes 1.35 times the base thinking time, Medium takes the base time and Hard takes 0.7 times the base. The planned wait for a stick is 3.2 to 5.2 seconds on Easy, 2.0 to 3.4 on Medium and 1.2 to 2.1 on Hard. Actual times also include server and network delays.
+
+When multiple reactions are ready, the earliest due move goes first. Expired deadlines take precedence. The server waits at least 700 milliseconds between bot moves in one run and checks the table again after waiting. If the table version changes before a move commits, the bot reconsiders it.
 
 After every human action, the server starts a bot runner with `waitUntil`. A 20 second database lease keeps it to one runner per game. If a runner dies, the lease expires and the next action or a client nudge starts another.

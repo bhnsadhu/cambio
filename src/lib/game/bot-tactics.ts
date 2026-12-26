@@ -13,6 +13,8 @@ import type { Card, Player } from "./types";
 export interface Mind {
   bot: Player;
   pool: number[];
+  /** One seat, one observation. All candidate moves use the same starting hands. */
+  estimates: Map<Player, number>;
 }
 
 export function knows(state: BotObservation, bot: Player, cardId: string): boolean {
@@ -37,11 +39,14 @@ export function opponentsOf(state: BotObservation, bot: Player): Player[] {
 
 /** What this bot believes another hand is worth, from the cards it has seen of it. */
 export function estimateOther(state: BotObservation, brain: Mind, other: Player): number {
+  const previous = brain.estimates.get(other);
+  if (previous !== undefined) return previous;
   let total = 0;
   for (const id of other.hand) {
     if (!id) continue;
     total += expectedCard(state, brain.bot, id, brain.pool);
   }
+  brain.estimates.set(other, total);
   return total;
 }
 

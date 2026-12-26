@@ -115,6 +115,7 @@ function brainFor(state: BotObservation, bot: Player, jitter: Jitter, observer?:
     bot,
     diff,
     pool,
+    estimates: new Map(),
     roll,
     focused: observer?.effort ? (tag: string) => {
       const result = focused(tag);
@@ -444,9 +445,9 @@ const MODEL_V1: ActionRules = {
   },
 };
 
-function modelChoice(state: BotObservation, brain: Brain, kind: DecisionKind): Action | null {
+function modelChoice(state: BotObservation, brain: Brain, kind: DecisionKind, planned?: Action): Action | null {
   const started = brain.observer?.modelDecision ? performance.now() : 0;
-  const rule = rulesV1Choice(state, brain.bot.id, kind);
+  const rule = planned ?? rulesV1Choice(state, brain.bot.id, kind);
   const { kinds, model } = ACTION_MODELS[brain.diff];
   if (!kinds.includes(kind)) return rule;
   // A level made less sharp on purpose keeps the rule on a share of its decisions, with one stable roll per decision.
@@ -462,10 +463,41 @@ function modelChoice(state: BotObservation, brain: Brain, kind: DecisionKind): A
   return pick.candidate.action;
 }
 
+// Keep the tactical evaluator in charge of powers, gives and sticks. On a
+// draw, protect concrete plays on remembered faces before weighing uncertain
+// replacements. The model only sees the same seat's observation.
+const DRAW_V1: ActionRules = {
+  ...RULES_V1,
+  drawn(state, brain, drawn) {
+    const rule = strategicDrawn(state, brain, drawn);
+    // Medium takes a known improvement. Hard weighs smaller trades against
+    // hidden cards too, but locks in a swing of seven points or more.
+    const discard = rule.type === "swap" ? state.cards[rule.cardId] : drawn;
+    if (rule.type === "swap" && discard && (brain.diff === "medium" || Math.abs(cardValue(discard) - cardValue(drawn)) >= 7)) return rule;
+    if (discard && brain.bot.hand.some((id) => {
+      const face = id && state.cards[id];
+      return face && id !== discard.id && face.rank === discard.rank && cardValue(face) >= 0;
+    })) return rule;
+
+    const choice = modelChoice(state, brain, "decide", rule)!;
+    // Never override the tactical play just to make our hand worse or
+    // give an opponent a discount on a card whose value we know.
+    if (choice.type === "swap") {
+      const face = state.cards[choice.cardId];
+      if (face) {
+        const delta = cardValue(drawn) - cardValue(face);
+        if (brain.bot.hand.includes(choice.cardId) ? delta >= 0 : delta <= 0) return rule;
+      }
+    }
+    return choice;
+  },
+};
+
 function actionRulesFor(bot: Player): ActionRules {
   switch (actionPolicyOf(bot.difficulty ?? "medium", bot.strategy)) {
     case "rules_v1": return RULES_V1;
     case "model_v1": return MODEL_V1;
+    case "draw_v1": return DRAW_V1;
   }
 }
 

@@ -20,6 +20,7 @@
     "ml:speed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/results/ts-hooks.mjs scripts/levels/speed.ts",
     "ml:tune-mix": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/results/ts-hooks.mjs scripts/levels/tune-mix.ts",
     "audit:levels": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/results/ts-hooks.mjs scripts/levels/audit.ts",
+    "check:levels": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/results/ts-hooks.mjs scripts/levels/check-live.ts",
     "ml:ladder": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/results/ts-hooks.mjs scripts/levels/ladder.ts",
     "ml:evaluate-live": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/results/ts-hooks.mjs scripts/levels/evaluate-live.ts"
   },

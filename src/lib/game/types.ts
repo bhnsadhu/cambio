@@ -70,8 +70,9 @@ export type CallPolicy = "gate_v1" | "model_v1";
 /**
  * rules_v1: the hand written tactical evaluator for draws, powers, sticks and gives.
  * model_v1: the level's learned action model re-ranks the same candidates.
+ * draw_v1: re-rank uncertain draw decisions only, retaining proven tactical plays.
  */
-export type ActionPolicy = "rules_v1" | "model_v1";
+export type ActionPolicy = "rules_v1" | "model_v1" | "draw_v1";
 
 export interface Player {
   id: string;

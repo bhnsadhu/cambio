@@ -43,7 +43,7 @@ export const MAX_CANDIDATES = 6;
 
 export function mindOf(state: BotObservation, botId: string): Mind {
   const bot = state.players.find((p) => p.id === botId)!;
-  return { bot, pool: unseenValues(state, bot) };
+  return { bot, pool: unseenValues(state, bot), estimates: new Map() };
 }
 
 /** Everything a seat knows about the round as a whole, from its own point of view. */
