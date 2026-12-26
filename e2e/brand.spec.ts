@@ -121,12 +121,12 @@ test("reduced motion skips every logo and card animation", async ({ browser }) =
   expect(await running(page, '[aria-labelledby="hero-title"]')).toBe(0);
   const opacities = await hero(page).locator("[data-logo-card]").evaluateAll((cards) => cards.map((c) => getComputedStyle(c).opacity));
   expect(opacities).toEqual(Array(8).fill("1"));
-  const line = page.locator('[aria-labelledby="hero-title"] p[aria-hidden]').first();
-  const typed = await line.textContent();
+  const line = page.locator('[aria-labelledby="hero-title"] p');
+  const copy = await line.textContent();
   await hero(page).click();
   expect(await running(page, "[data-logo]")).toBe(0);
   await page.waitForTimeout(1500);
-  expect(await line.textContent()).toBe(typed);
+  expect(await line.textContent()).toBe(copy);
 
   await page.getByRole("button", { name: "How to play" }).click();
   const dialog = page.getByRole("dialog", { name: "How Cambio works" });
@@ -250,9 +250,23 @@ test("an account holder's landing does not rearrange when the account check retu
   expect(await card.boundingBox()).toEqual(before);
 });
 
+test("guests can open or join a table without scrolling on laptops and phones", async ({ page }) => {
+  await page.route("**/api/account", (route) => route.fulfill({ json: { profile: null, username: null } }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Open a table" })).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[1366, 768], [1440, 900], [390, 844], [375, 667], [360, 740]]) {
+    await page.setViewportSize({ width, height });
+    await expect(hero(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open a table" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Table code", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Join table" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 /**
- * The landing page's alignment contract: the mark, the live line, the
- * headline and the blurb share one center axis; cards in a row share their top
+ * The landing page's alignment contract: the mark, the headline and
+ * the blurb share one center axis; cards in a row share their top
  * and bottom edges; nothing leaves the viewport. Checked for guests and
  * account holders at phone, tablet and desktop widths.
  */
@@ -284,7 +298,7 @@ for (const account of [false, true]) {
         return {
           axis: rect(heroSection).cx,
           logo: rect(logo).cx,
-          line: rect(heroSection.querySelector("p[aria-hidden]")).cx,
+          line: rect(heroSection.querySelector("p")).cx,
           title: rect(heroSection.querySelector("h1")).cx,
           forms,
           overflow: document.documentElement.scrollWidth > innerWidth,

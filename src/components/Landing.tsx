@@ -20,7 +20,7 @@ import { AppHeader } from "./AppHeader";
 import { RecentTable } from "./RecentTable";
 import { Notification } from "./Notification";
 import { GuestSetup } from "./GuestPlayer";
-import { Button, Field, inputClass, PlayerName } from "./ui";
+import { Button, inputClass, PlayerName } from "./ui";
 
 export function Landing() {
   const router = useRouter();
@@ -54,34 +54,34 @@ export function Landing() {
   };
 
   const play = (
-    <section className={profile ? "grid min-w-0 gap-5 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2" : "grid min-w-0 gap-4 sm:grid-cols-2"} aria-label="Play Cambio">
+    <section className={profile ? "grid min-w-0 gap-5 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2" : "grid min-w-0 gap-3 sm:grid-cols-2 sm:gap-4"} aria-label="Play Cambio">
       {/* A saved account already knows its layout; a status line here would take a grid cell and shift it. */}
       {profile ? null
         : !accountReady ? <p role="status" className="t-sub text-ink-2 sm:col-span-2">Checking your account</p>
           : <div className="min-w-0 sm:col-span-2"><GuestSetup name={name} onNameChange={setName} disabled={!!busy} next={next} /></div>}
-      <form onSubmit={(event) => void submit(event, "create")} className="flex min-w-0 flex-col gap-4 rounded-panel bg-surface p-5 hairline sm:p-6" aria-label="New table">
+      <form onSubmit={(event) => void submit(event, "create")} className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface p-4 hairline sm:gap-4 sm:p-5" aria-label="New table">
         <div>
           <h2 className="t-headline">New table</h2>
-          <p className="t-sub mt-2 text-ink-2">Host a game with friends, or try a round with the house bots.</p>
+          <p className="t-sub mt-1 text-ink-2">Play solo or invite friends. Bots fill open seats.</p>
         </div>
         <SeatPreview identity={profile ? profile.id : name || "Guest"} avatarId={profile ? profile.avatarId : guestAvatarId} name={name} />
         {error?.mode === "create" ? <Notification title="New table" tone="bad" onDismiss={() => setError(null)}>{error.message}</Notification> : null}
-        <Button type="submit" variant="primary" className="mt-auto sm:self-start" disabled={(!accountReady && !profile) || !!busy || !name.trim()}>
+        <Button type="submit" variant="primary" className="mt-auto max-sm:h-11 sm:self-start" disabled={(!accountReady && !profile) || !!busy || !name.trim()}>
           {busy === "create" ? "Opening" : "Open a table"}
         </Button>
       </form>
-      <form onSubmit={(event) => void submit(event, "join")} className="flex min-w-0 flex-col gap-4 rounded-panel bg-surface p-5 hairline sm:p-6" aria-label="Join with code">
-        <div>
+      <form onSubmit={(event) => void submit(event, "join")} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-panel bg-surface p-4 hairline sm:flex sm:flex-col sm:items-stretch sm:gap-4 sm:p-5" aria-label="Join with code">
+        <div className="col-span-2">
           <h2 className="t-headline">Join with code</h2>
-          <p className="t-sub mt-2 text-ink-2">Enter the five character code your friend shared.</p>
+          <p className="t-sub mt-1 hidden text-ink-2 sm:block">Enter the five characters your host shared.</p>
         </div>
-        <Field label="Table code">
+        <label className="min-w-0">
+          <span className="t-sub mb-1.5 block font-medium text-ink-2 max-sm:sr-only">Table code</span>
           {/* Large and spaced like the code on the host's screen; the leading pad balances the trailing tracking. */}
-          <input className={`${inputClass} tnum h-16! pl-[calc(0.875rem+0.4em)]! text-center text-[26px]! font-medium tracking-[0.4em]`} value={code} onChange={(event) => { setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5)); setError(null); }} placeholder="ABCDE" minLength={5} maxLength={5} autoCapitalize="characters" spellCheck={false} autoComplete="off" required disabled={!!busy} />
-        </Field>
-        <p className="t-footnote -mt-1.5 text-ink-3">Your host sees it at the top of their table.</p>
+          <input className={`${inputClass} tnum pl-[calc(0.875rem+0.25em)]! text-center text-[18px]! font-medium tracking-[0.25em] sm:h-14! sm:pl-[calc(0.875rem+0.4em)]! sm:text-[26px]! sm:tracking-[0.4em]`} value={code} onChange={(event) => { setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5)); setError(null); }} placeholder="ABCDE" minLength={5} maxLength={5} autoCapitalize="characters" spellCheck={false} autoComplete="off" required disabled={!!busy} />
+        </label>
         {error?.mode === "join" ? <Notification title="Join table" tone="bad" onDismiss={() => setError(null)}>{error.message}</Notification> : null}
-        <Button type="submit" variant="secondary" className="mt-auto sm:self-start" disabled={(!accountReady && !profile) || !!busy || !name.trim() || code.length !== 5}>
+        <Button type="submit" variant="secondary" className="mt-auto max-sm:h-11 sm:self-start" disabled={(!accountReady && !profile) || !!busy || !name.trim() || code.length !== 5}>
           {busy === "join" ? "Joining" : "Join table"}
         </Button>
       </form>
@@ -90,14 +90,11 @@ export function Landing() {
   );
 
   return (
-    <main className="site-shell">
+    <main className="site-shell max-[390px]:px-3!">
       <AppHeader active="tables" loginNext={next} onLogin={rememberGuest} />
       <RecentTable />
       <Hero>
-        <p className="t-body mt-5 max-w-[520px] text-ink-2">
-          Remember your cards. Finish with the lowest hand. Play with friends, or let the house bots{" "}
-          <PlayerName name="Cameron" isBot />, <PlayerName name="Camila" isBot /> and <PlayerName name="Cami" isBot /> take the empty seats.
-        </p>
+        <p className="t-body mt-2 text-ink-2">Remember your cards. Lowest score wins.</p>
       </Hero>
       {profile ? (
         <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-8">
@@ -119,7 +116,7 @@ const HOUSE_BOTS = ["Cameron", "Camila", "Cami"] as const;
 /** The four seats a new table opens with: you, and the house bots keeping the rest warm for your friends. */
 function SeatPreview({ identity, avatarId, name }: { identity: string; avatarId?: number | null; name: string }) {
   return (
-    <div>
+    <div className="max-sm:[@media(max-height:800px)]:hidden">
       <ul className="grid grid-cols-4 gap-2" aria-label="Seats at a new table">
         <li className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-surface-2 px-1 pt-3 pb-2.5">
           <Avatar identity={identity} avatarId={avatarId} size={36} />
@@ -132,7 +129,6 @@ function SeatPreview({ identity, avatarId, name }: { identity: string; avatarId?
           </li>
         ))}
       </ul>
-      <p className="t-footnote mt-2.5 text-ink-3">Seats your friends don’t take go to the house bots.</p>
     </div>
   );
 }

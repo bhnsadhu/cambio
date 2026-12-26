@@ -13,12 +13,13 @@ import { Logo } from "./Logo";
  */
 export function Hero({ children }: { children?: ReactNode }) {
   return (
-    <section aria-labelledby="hero-title" className="relative isolate flex flex-col items-center pt-8 pb-10 text-center sm:pt-12 lg:pb-14">
+    <section aria-labelledby="hero-title" className="relative isolate flex flex-col items-center pt-3 pb-4 text-center sm:pb-6">
       <HeroDrift />
       {/* One size per breakpoint; the hidden one waits and never claims the intro. */}
-      <div className="sm:hidden"><Logo size={208} mode="animated" intro="hero" breathe /></div>
-      <div className="hidden sm:block"><Logo size={300} mode="animated" intro="hero" breathe /></div>
-      <h1 id="hero-title" className="t-display mt-8 max-w-[760px] text-[28px]! sm:text-[44px]! lg:text-[60px]!">The memory card game,<br />live with friends.</h1>
+      <div className="sm:hidden [@media(700px<height<=760px)]:zoom-75 [@media(max-height:700px)]:zoom-50"><Logo size={120} mode="animated" intro="hero" breathe /></div>
+      <div className="hidden sm:block [@media(min-height:840px)]:hidden"><Logo size={148} mode="animated" intro="hero" breathe /></div>
+      <div className="hidden sm:[@media(min-height:840px)]:block"><Logo size={212} mode="animated" intro="hero" breathe /></div>
+      <h1 id="hero-title" className="t-display mt-2 max-w-[760px] text-[min(7.4vw,28px)]! sm:text-[clamp(38px,5.5vh,min(8vw,60px))]!">The memory card game,<br />live with friends.</h1>
       {children}
     </section>
   );
@@ -78,7 +79,7 @@ function HeroDrift() {
   }, []);
 
   return (
-    <div ref={ref} aria-hidden data-hero-drift className="hero-drift pointer-events-none absolute inset-x-0 top-0 -z-10 h-[80%] overflow-hidden">
+    <div ref={ref} aria-hidden data-hero-drift className="hero-drift pointer-events-none absolute inset-x-0 top-0 -z-10 h-[60%] overflow-hidden sm:h-[70%]">
       {DRIFT.map((card, i) => {
         const vars = { "--tile-w": `${card.width}px`, "--tile-h": `${card.width * 1.42}px`, "--tile-r": `${card.width * 0.16}px` } as CSSProperties;
         return (
