@@ -70,6 +70,17 @@ test("leaving a lobby releases the old seat but keeps a return path while a frie
   expect(state.view.public.players.map((seat: { name: string }) => seat.name).sort()).toEqual(["Returning Guest", "Still Here"]);
 });
 
+test("rejoining by code after leaving a lobby uses the new seat immediately", async ({ page, context }) => {
+  const code = await openGuestTable(page, "Returning Guest");
+  expect((await post(context, `/api/games/${code}/join`, { name: "Still Here" })).ok()).toBe(true);
+  await leave(page);
+  await page.getByLabel("Table code", { exact: true }).fill(code);
+  await page.getByRole("button", { name: "Join table", exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/g/${code}`);
+  await expect(page.getByRole("listitem").filter({ hasText: "Returning Guest" })).toContainText("You");
+  await expect(page.getByText("2 of 4 seats taken")).toBeVisible();
+});
+
 test("navigating home during a round preserves the guest seat until they explicitly leave", async ({ page }) => {
   const fixture = started(makeCtx(17, Date.now() - 10_001));
   const state = fixture.state;

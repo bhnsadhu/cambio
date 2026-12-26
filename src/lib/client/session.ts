@@ -16,11 +16,11 @@ export function loadSession(code: string): Session | null {
   }
 }
 
-export function saveSession(code: string, s: Session) {
+function saveSession(code: string, s: Session) {
   try { localStorage.setItem(key(code), JSON.stringify(s)); } catch { /* private mode etc. */ }
 }
 
-export function clearSession(code: string) {
+function clearSession(code: string) {
   try { localStorage.removeItem(key(code)); } catch { /* ignore */ }
 }
 

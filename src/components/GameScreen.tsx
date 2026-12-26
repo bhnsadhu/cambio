@@ -10,7 +10,7 @@ import { guestIdentity, storeGuestIdentity, useGuestIdentity } from "@/lib/clien
 import { useGame } from "@/lib/client/useGame";
 import { api, RequestError } from "@/lib/client/api";
 import { useSocial } from "@/lib/client/social";
-import { forgetRecentTable, saveSession, storeName } from "@/lib/client/session";
+import { forgetRecentTable, storeName } from "@/lib/client/session";
 import { useStoredName } from "@/lib/client/useStoredName";
 import { useModalFocus } from "@/lib/client/useModalFocus";
 import { PositionsProvider } from "@/lib/client/positions";
@@ -254,9 +254,7 @@ function JoinForm({ code, onJoined }: { code: string; onJoined: (s: { playerId: 
     try {
       const seat = await api.join(code, name, guestAvatarId);
       if (profile) storeName(name.trim()); else storeGuestIdentity({ name: name.trim(), avatarId: guestAvatarId });
-      const s = { playerId: seat.playerId, token: seat.token, name: name.trim() };
-      saveSession(code, s);
-      onJoined(s);
+      onJoined({ playerId: seat.playerId, token: seat.token, name: name.trim() });
     } catch (err) {
       setError(err instanceof RequestError ? err.message : "Could not join right now. Try again.");
     } finally {

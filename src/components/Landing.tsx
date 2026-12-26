@@ -8,7 +8,7 @@ import { newPlayerAvatar } from "@/lib/avatars";
 import { botAvatarId } from "@/lib/bot-identity";
 import { api, RequestError } from "@/lib/client/api";
 import { useAccountReady } from "@/lib/client/profile";
-import { saveSession, storeName } from "@/lib/client/session";
+import { setSessionValue, storeName } from "@/lib/client/session";
 import { useSocial } from "@/lib/client/social";
 import { useStoredName } from "@/lib/client/useStoredName";
 import { storeGuestIdentity, useGuestIdentity } from "@/lib/client/guest";
@@ -44,7 +44,7 @@ export function Landing() {
     try {
       const seat = mode === "create" ? await api.create(name, guestAvatarId) : await api.join(code, name, guestAvatarId);
       if (profile) storeName(name.trim()); else rememberGuest();
-      saveSession(seat.code, { playerId: seat.playerId, token: seat.token, name: name.trim() });
+      setSessionValue(seat.code, { playerId: seat.playerId, token: seat.token, name: name.trim() });
       router.push(`/g/${seat.code}`);
     } catch (error) {
       const fallback = mode === "create" ? "Could not open a table right now. Try again." : "Could not join that table. Check the code.";

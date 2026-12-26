@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { SocialHook } from "@/lib/client/social";
-import { saveSession } from "@/lib/client/session";
+import { setSessionValue } from "@/lib/client/session";
 import type { Friend } from "@/lib/social/types";
 import { orderFriends } from "@/lib/social/friends-order";
 import { RankBadge } from "./RankBadge";
@@ -280,7 +280,7 @@ export function Notifications({ social, atCode = null, acceptsJoinRequests = tru
       setTrouble((t) => ({ ...t, [inviteId]: answer.message }));
       return;
     }
-    if (answer.seat) saveSession(answer.code, answer.seat);
+    if (answer.seat) setSessionValue(answer.code, answer.seat);
     router.push(`/g/${answer.code}`);
   };
 
