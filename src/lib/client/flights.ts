@@ -11,6 +11,8 @@ import type { LocKey } from "./positions";
 
 export interface FlightSpec {
   id: string;
+  /** Reuse this card's moving element if another move interrupts it. */
+  carry?: string;
   from: LocKey;
   to: LocKey;
   /** face up in flight (only when the value is public: landing on the pile) */
@@ -21,7 +23,7 @@ export interface FlightSpec {
 
 /**
  * A card takes long enough to cross the table that the eye can follow it from
- * the hand it left to the hand it landed in. The deal is slower still, and its
+ * the hand it left to the hand it landed in. The deal's
  * sixteen cards are staggered to fit inside the engine's `DEAL_MS` window with
  * a beat to spare for the round trip.
  */
@@ -29,13 +31,41 @@ export const FLIGHT_MS = 460;
 export const DEAL_MS = 380;
 export const DEAL_STAGGER_MS = 90;
 
+type Box = Pick<DOMRect, "left" | "top" | "width" | "height">;
+
+/** Sample a quadratic arc once. WAAPI interpolates only transforms as it plays.
+ * Opposite sides of a swap bow away from each other rather than colliding. */
+export function flightPath(from: Box, to: Box, swap: boolean) {
+  const width = Math.max(from.width, to.width);
+  const height = Math.max(from.height, to.height);
+  const dx = to.left + to.width / 2 - from.left - from.width / 2;
+  const dy = to.top + to.height / 2 - from.top - from.height / 2;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const lift = Math.min(36, distance * 0.09);
+  const bend = Math.min(height * 0.6, distance * 0.35);
+  const arcX = swap ? dy / distance * bend : 0;
+  const arcY = swap ? -dx / distance * bend : -lift;
+  const frames = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const arc = 4 * t * (1 - t);
+    const x = dx * t + arcX * arc;
+    const y = dy * t + arcY * arc;
+    const scale = 1 + 0.045 * arc;
+    const sx = (from.width + (to.width - from.width) * t) / width * scale;
+    const sy = (from.height + (to.height - from.height) * t) / height * scale;
+    return { transform: `translate3d(${x}px, ${y}px, 0) scale(${sx}, ${sy})` };
+  });
+  return { width, height, frames };
+}
+
 function locate(view: PlayerView): Map<string, LocKey> {
   const m = new Map<string, LocKey>();
   for (const p of view.public.players) {
     p.hand.forEach((id, i) => { if (id) m.set(id, `slot:${p.id}:${i}`); });
   }
   if (view.public.discardTop) m.set(view.public.discardTop.id, "discard");
-  if (view.private?.drawnCard) m.set(view.private.drawnCard.id, "drawn");
+  // A draw is tracked by its holder below. The realtime view can beat the
+  // private response, or still contain a drawn card that has just been played.
   return m;
 }
 
@@ -48,12 +78,16 @@ export function diffFlights(prev: PlayerView, next: PlayerView, me: string | nul
   // Cards land as the ready check opens, not as the peek does.
   const dealt = N.phase === "ready" && (P.phase !== "ready" || N.round !== P.round);
   if (dealt) {
+    // Never spend the start of a late joiner's opening peek finishing a deal.
+    const remaining = (N.dealingUntil ?? N.serverNow) - N.serverNow;
+    if (remaining < DEAL_MS) return specs;
+    const stagger = Math.min(DEAL_STAGGER_MS, (remaining - DEAL_MS) / (4 * N.players.length - 1));
     let k = 0;
     for (let i = 0; i < 4; i++) {
       for (const p of N.players) {
         const id = p.hand[i];
         if (!id) continue;
-        specs.push({ id: `${v}:${id}`, from: "deck", to: `slot:${p.id}:${i}`, face: null, delay: k++ * DEAL_STAGGER_MS, duration: DEAL_MS });
+        specs.push({ id: `${v}:${id}`, from: "deck", to: `slot:${p.id}:${i}`, face: null, delay: k++ * stagger, duration: DEAL_MS });
       }
     }
     return specs;
@@ -70,22 +104,26 @@ export function diffFlights(prev: PlayerView, next: PlayerView, me: string | nul
     if (from === to) continue;
     let origin: LocKey | null = from ?? null;
     if (!origin) {
-      if (to === "drawn") origin = "deck";
-      else if (to === "discard") origin = holderKey;
+      if (to === "discard") origin = holderKey;
       else if (to.startsWith("slot:")) {
-        const owner = to.split(":")[1];
-        origin = holder === owner && holderKey ? holderKey : "deck";
+        // Pushes also leave the holder's hand. A penalty, even if the player
+        // is holding a draw, comes straight from the deck.
+        const replaced = holderKey && N.log.some((entry) =>
+          entry.kind === "swap" && entry.actorId === holder && entry.cardIds?.includes(id));
+        origin = replaced ? holderKey : "deck";
       }
     }
     if (!origin) continue;
     specs.push({ id: `${v}:${id}`, from: origin, to, face: to === "discard" ? N.discardTop : null, delay: 0, duration: FLIGHT_MS });
   }
 
-  // Someone else drew: a face down card travels from the deck to their hand.
+  // Every draw starts face down. Only the local player's slot reveals a face
+  // after landing, and only when its private response has actually arrived.
   const t = N.turn;
   const wasHolding = P.turn && t && P.turn.playerId === t.playerId && P.turn.stage === "decide";
-  if (t && t.stage === "decide" && t.playerId !== me && !wasHolding) {
-    specs.push({ id: `${v}:held:${t.playerId}`, from: "deck", to: `held:${t.playerId}`, face: null, delay: 0, duration: FLIGHT_MS });
+  if (t && t.stage === "decide" && !wasHolding) {
+    const held = `held:${t.playerId}`;
+    specs.push({ id: `${v}:${held}`, from: "deck", to: t.playerId === me ? "drawn" : held, face: null, delay: 0, duration: FLIGHT_MS });
   }
   return specs;
 }
@@ -126,14 +164,21 @@ function cardOf(spec: FlightSpec): string {
  * Replaying a batch on a phase change deals the whole round a second time
  * when the opening peek ends.
  */
-export function takeFlights(cur: FlightState, specs: FlightSpec[], phase: string | null): FlightState {
-  if (cur.seen === specs && cur.phase === phase) return cur;
-  const fresh = cur.seen !== specs && specs.length > 0;
-  const moving = fresh ? new Set(specs.map(cardOf)) : null;
-  const list = phase === "lobby" || phase === "scoring"
-    ? []
-    : moving ? [...cur.list.filter((s) => !moving.has(cardOf(s))), ...specs] : cur.list;
-  return { seen: specs, phase, list };
+export function takeFlights(cur: FlightState, specs: FlightSpec[], phase: string | null, reduced = false): FlightState {
+  if (cur.seen === specs && cur.phase === phase && (!reduced || !cur.list.length)) return cur;
+  if (reduced || phase === "lobby" || phase === "scoring") return { seen: specs, phase, list: [] };
+  if (cur.seen === specs || !specs.length) return { seen: specs, phase, list: cur.list };
+  if (!cur.list.length) return { seen: specs, phase, list: specs };
+
+  const remaining = new Set(cur.list);
+  const incoming = specs.map((next) => {
+    const previous = cur.list.find((s) => remaining.has(s) && (cardOf(s) === cardOf(next)
+      || (cardOf(s).startsWith("held:") && s.to === next.from)));
+    if (!previous) return next;
+    remaining.delete(previous);
+    return { ...next, carry: previous.carry ?? previous.id };
+  });
+  return { seen: specs, phase, list: [...remaining, ...incoming] };
 }
 
 /** Drops the flights that have reported a landing. */

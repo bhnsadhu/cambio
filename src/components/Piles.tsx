@@ -2,7 +2,7 @@
 
 import type { Card } from "@/lib/game/types";
 import type { Positions } from "@/lib/client/positions";
-import { FaceCard } from "./cards";
+import { CARD_INTERACTION, FaceCard } from "./cards";
 
 export function Piles({
   deckCount,
@@ -35,10 +35,7 @@ export function Piles({
             ref={positions.register("deck") as (el: HTMLButtonElement | null) => void}
             disabled={!canDraw}
             onClick={onDraw}
-            className={[
-              "press relative h-[var(--tile-h)] w-[var(--tile-w)] rounded-[var(--tile-r)] transition-[transform,box-shadow] duration-200 ease-out",
-              canDraw ? "cursor-pointer hover:-translate-y-1.5" : "cursor-default",
-            ].join(" ")}
+            className={`relative h-[var(--tile-h)] w-[var(--tile-w)] rounded-[var(--tile-r)] ${CARD_INTERACTION}`}
             aria-label={canDraw ? "Draw a card" : "Deck"}
           >
             {deckCount > 0 ? (
@@ -52,7 +49,7 @@ export function Piles({
         <div className="flex flex-col items-center gap-2">
           <div ref={positions.register("discard")} className="h-[var(--tile-h)] w-[var(--tile-w)]">
             {discardTop && !hideDiscard ? (
-              <FaceCard key={discardTop.id} card={discardTop} size="lg" className="animate-settle" />
+              <FaceCard key={discardTop.id} card={discardTop} size="lg" />
             ) : discardTop ? null : (
               <div className="flex h-full w-full items-center justify-center rounded-[var(--tile-r)] border-[1.5px] border-dashed border-ink/20">
                 <span className="t-footnote text-center text-ink-3">Nothing played yet</span>

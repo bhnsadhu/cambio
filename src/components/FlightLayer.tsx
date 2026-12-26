@@ -1,20 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PlayerView } from "@/lib/game/types";
-import { diffFlights, land, NOTHING_FLYING, takeFlights, type FlightSpec } from "@/lib/client/flights";
+import { diffFlights, flightPath, land, NOTHING_FLYING, takeFlights, type FlightSpec } from "@/lib/client/flights";
 import { usePositions, type LocKey } from "@/lib/client/positions";
+import { prefersReducedMotion } from "@/lib/client/motion";
 import { CardBack, FaceCard } from "./cards";
 
-const EASE_OUT = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+function subscribeMotion(changed: () => void) {
+  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
 
 /**
  * Works out which cards moved since the last view and flies them across the
- * table. Destinations stay invisible until their card lands, and a flight
- * always completes its arc, whatever else happens while it is in the air.
+ * table. Destinations stay invisible until their card lands. A move can
+ * redirect the same card without restarting any of the others.
  */
 export function useFlights(view: PlayerView | null, me: string | null) {
   const positions = usePositions();
+  const reduced = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => true);
 
   // Keep the view before this one so a change can be described as motion.
   // Tracked by version, not object identity: the poll and every reconnect
@@ -32,16 +38,16 @@ export function useFlights(view: PlayerView | null, me: string | null) {
   useLayoutEffect(() => {
     // Remember where everything was before this view repaints things away.
     return () => { positions.snapshot(); };
-  }, [view, positions]);
+  }, [track, positions]);
 
   // What is in the air is decided by `takeFlights`, which is pure and tested.
   const phase = view?.public.phase ?? null;
   const [flying, setFlying] = useState(NOTHING_FLYING);
-  const taken = takeFlights(flying, specs, phase);
+  const taken = takeFlights(flying, specs, phase, reduced);
   if (taken !== flying) setFlying(taken);
 
-  // Landings are collected and flushed once per frame so a sixteen card deal
-  // costs one render, not sixteen.
+  // Keep the final frame visible until the same commit that uncovers its
+  // destination. Simultaneous landings share one render.
   const pendingLandings = useRef<string[]>([]);
   const flush = useRef<number | null>(null);
   const onLanded = useCallback((id: string) => {
@@ -55,68 +61,95 @@ export function useFlights(view: PlayerView | null, me: string | null) {
     });
   }, []);
 
+  useLayoutEffect(() => () => {
+    if (flush.current !== null) cancelAnimationFrame(flush.current);
+    flush.current = null;
+    pendingLandings.current = [];
+  }, []);
+
   const hidden = useMemo(() => new Set<LocKey>(taken.list.map((s) => s.to)), [taken]);
 
   return { specs: taken.list, hidden, onLanded };
 }
 
 export function FlightLayer({ specs, onLanded }: { specs: FlightSpec[]; onLanded: (id: string) => void }) {
-  return (
-    <div className="pointer-events-none fixed inset-0 z-40" aria-hidden>
-      {specs.map((s) => (
-        <Flight key={s.id} spec={s} onLanded={onLanded} />
-      ))}
-    </div>
-  );
-}
-
-function Flight({ spec, onLanded }: { spec: FlightSpec; onLanded: (id: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
   const positions = usePositions();
-  const [done, setDone] = useState(false);
-  const landedRef = useRef(onLanded);
-  useEffect(() => { landedRef.current = onLanded; }, [onLanded]);
+  const active = useRef(new Map<HTMLElement, { id: string; animation: Animation }>());
 
   useLayoutEffect(() => {
-    const el = ref.current;
-    const from = positions.lastRect(spec.from) ?? positions.rect(spec.from);
-    const to = positions.rect(spec.to) ?? positions.lastRect(spec.to);
-    if (!el || !from || !to) { setDone(true); landedRef.current(spec.id); return; }
+    const running = active.current;
+    const finish = () => { for (const { animation } of running.values()) animation.finish(); };
+    window.addEventListener("resize", finish);
+    return () => {
+      window.removeEventListener("resize", finish);
+      for (const { animation } of running.values()) animation.cancel();
+      running.clear();
+    };
+  }, []);
 
-    el.style.left = `${from.left}px`;
-    el.style.top = `${from.top}px`;
-    el.style.width = `${from.width}px`;
-    el.style.height = `${from.height}px`;
-    const dx = to.left - from.left;
-    const dy = to.top - from.top;
-    const sx = to.width / from.width;
-    const sy = to.height / from.height;
-    const lift = Math.min(36, Math.max(14, Math.hypot(dx, dy) * 0.08));
-    const anim = el.animate(
-      [
-        { transform: "translate3d(0px, 0px, 0) scale(1, 1)", opacity: 1, offset: 0 },
-        { transform: `translate3d(${dx * 0.5}px, ${dy * 0.5 - lift}px, 0) scale(${((1 + sx) / 2) * 1.05}, ${((1 + sy) / 2) * 1.05})`, opacity: 1, offset: 0.5 },
-        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`, opacity: 1, offset: 1 },
-      ],
-      { duration: spec.duration, delay: spec.delay, easing: EASE_OUT, fill: "both", composite: "replace" },
-    );
-    let finished = false;
-    anim.onfinish = () => { finished = true; setDone(true); landedRef.current(spec.id); };
-    // A cancelled flight reports nothing: it was cancelled because the card
-    // is moving again, and the flight that replaced it owns the destination.
-    return () => { if (!finished) anim.cancel(); };
-    // A flight is defined entirely by its spec; positions is stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spec.id]);
+  useLayoutEffect(() => {
+    const root = layer.current;
+    if (!root) return;
+    const running = active.current;
+    for (const [el, { animation }] of running) {
+      if (!root.contains(el)) {
+        animation.cancel();
+        running.delete(el);
+      }
+    }
+    if (!specs.length) return;
 
-  if (done) return null;
+    // Measure the entire deal before writing any styles. If a card moves
+    // again, start from its current animated bounds, wherever it got to.
+    const origin = root.getBoundingClientRect();
+    const starts = specs.map((spec, i) => {
+      const el = root.children[i] as HTMLElement;
+      const previous = running.get(el);
+      if (previous?.id === spec.id) return null;
+      const from = previous ? el.getBoundingClientRect() : spec.from === "deck"
+        ? positions.rect("deck") : positions.lastRect(spec.from) ?? positions.rect(spec.from);
+      const to = positions.rect(spec.to);
+      return { spec, el, previous, from, to };
+    });
+
+    for (const start of starts) {
+      if (!start) continue;
+      const { spec, el, previous, from, to } = start;
+      previous?.animation.cancel();
+      if (!from || !to || document.hidden || !el.animate) {
+        el.style.visibility = "hidden";
+        onLanded(spec.id);
+        continue;
+      }
+      const swap = specs.some((other) => other.from === spec.to && other.to === spec.from);
+      const { width, height, frames } = flightPath(from, to, swap);
+      // The layer travels with the document when a phone scrolls. Start
+      // centered on the source and scale around the card's center.
+      el.style.left = `${from.left - origin.left + (from.width - width) / 2}px`;
+      el.style.top = `${from.top - origin.top + (from.height - height) / 2}px`;
+      el.style.width = `${width}px`;
+      el.style.height = `${height}px`;
+      el.style.visibility = "visible";
+      const animation = el.animate(frames, {
+        duration: spec.duration, delay: spec.delay, easing: "cubic-bezier(0.25, 0.46, 0.45, 0.94)", fill: "both",
+      });
+      animation.onfinish = () => onLanded(spec.id);
+      running.set(el, { id: spec.id, animation });
+    }
+  }, [specs, positions, onLanded]);
+
   return (
-    <div ref={ref} className="absolute origin-top-left will-change-transform" style={{ opacity: 0, contain: "layout paint" }}>
-      {spec.face ? (
-        <FaceCard card={spec.face} size="lg" className="h-full! w-full! shadow-lift" />
-      ) : (
-        <CardBack size="lg" className="h-full! w-full! shadow-lift" />
-      )}
+    <div ref={layer} className="pointer-events-none absolute top-0 left-0 z-40" aria-hidden>
+      {specs.map((s) => (
+        <div key={s.carry ?? s.id} className="absolute invisible" data-flight-to={s.to}>
+          {s.face ? (
+            <FaceCard card={s.face} size="lg" className="h-full! w-full!" />
+          ) : (
+            <CardBack size="lg" className="h-full! w-full!" />
+          )}
+        </div>
+      ))}
     </div>
   );
 }

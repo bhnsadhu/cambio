@@ -12,6 +12,10 @@ const SIZES = {
 
 export type CardSize = keyof typeof SIZES;
 
+// Tailwind's translate and scale are independent transform properties.
+// Transition both so a hover can smoothly reverse mid-lift.
+export const CARD_INTERACTION = "disabled:cursor-default motion-safe:transition-transform duration-150 ease-out motion-safe:pointer-fine:enabled:hover:-translate-y-1 motion-safe:enabled:active:scale-[0.97] enabled:active:duration-100";
+
 /**
  * A face up card. The only place a value is ever drawn on screen.
  *
@@ -107,9 +111,9 @@ export function CardTile({ position, empty, selectable, selected, cue, onClick, 
       onClick={onClick}
       style={hidden ? { visibility: "hidden" } : undefined}
       className={[
-        "flip group relative h-[var(--tile-h)] w-[var(--tile-w)] rounded-[var(--tile-r)] transition-[transform,box-shadow] duration-200 ease-out",
-        interactive ? "cursor-pointer hover:-translate-y-1.5" : "cursor-default",
-        selected ? "-translate-y-1.5" : "",
+        "flip group relative h-[var(--tile-h)] w-[var(--tile-w)] rounded-[var(--tile-r)]",
+        CARD_INTERACTION,
+        selected ? "motion-safe:-translate-y-1" : "",
       ].join(" ")}
       data-face={face ? "up" : "down"}
       aria-label={`${cue ? `${cue} this card` : face ? `revealed ${face.rank}` : "face down card"}${position ? `, position ${position}` : ""}`}
@@ -118,18 +122,17 @@ export function CardTile({ position, empty, selectable, selected, cue, onClick, 
       <span className="flip-inner block">
         <span
           className={[
-            "flip-side front card-back block overflow-hidden rounded-[var(--tile-r)] transition-shadow duration-200",
-            interactive ? "group-hover:shadow-lift" : "",
+            "flip-side front card-back block overflow-hidden rounded-[var(--tile-r)]",
             selected ? "ring-accent" : "",
           ].join(" ")}
         >
           {interactive && cue ? (
-            <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 translate-y-full bg-card-ink/92 py-1 text-center text-[10.5px] font-semibold uppercase tracking-[0.08em] text-card transition-transform duration-200 ease-out group-hover:translate-y-0">
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 translate-y-full bg-card-ink/92 py-1 text-center text-[10.5px] font-semibold uppercase tracking-[0.08em] text-card motion-safe:transition-transform duration-150 ease-out pointer-fine:group-hover:translate-y-0 group-focus-visible:translate-y-0">
               {cue}
             </span>
           ) : null}
         </span>
-        <span className="flip-side back block">
+        <span className="flip-side back block" aria-hidden={!face}>
           {shown ? <FaceCard card={shown} size="lg" className="shadow-lift" /> : null}
         </span>
       </span>
