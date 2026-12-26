@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useClock } from "@/lib/client/useClock";
 import type { Action, Card, PlayerPublic, PlayerView, PowerKind } from "@/lib/game/types";
 import { cardLabel, cardValue, powerOf, shortLabel } from "@/lib/game/cards";
-import { describePower, OPENING_PEEK_MS } from "@/lib/game/engine";
+import { describePower, OPENING_PEEK_MS, TURN_TIMEOUT_MS } from "@/lib/game/engine";
 import type { GameHook } from "@/lib/client/useGame";
 import { usePositions } from "@/lib/client/positions";
 import { setPref, usePrefs } from "@/lib/client/prefs";
@@ -41,9 +41,16 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
   // Shuffle, deal, then look. Nothing is revealed until the last card is down,
   // so the deal never reads as a fresh hand arriving after the peek.
   const settling = pub.phase === "ready" || pub.phase === "peek";
-  const dealTick = useClock(120, settling && !pub.paused);
-  const dealNow = pub.paused ? (pub.pausedAt ?? pub.serverNow) : dealTick ? dealTick + game.skew : pub.serverNow;
-  const dealing = settling && pub.dealingUntil !== null && dealNow < pub.dealingUntil;
+  // Wake the table once when the deal ends. The seconds counter below
+  // updates independently so it never redraws all four hands in flight.
+  const [finishedDeal, setFinishedDeal] = useState<number | null>(null);
+  const dealUntil = settling ? pub.dealingUntil : null;
+  const dealing = dealUntil !== null && finishedDeal !== dealUntil && (pub.pausedAt ?? pub.serverNow) < dealUntil;
+  useEffect(() => {
+    if (!dealing || dealUntil === null || pub.paused) return;
+    const timer = window.setTimeout(() => setFinishedDeal(dealUntil), Math.max(0, dealUntil - game.skew - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [dealing, dealUntil, game.skew, pub.paused]);
 
   const mine = pub.players.find((p) => p.id === me) ?? null;
   const turnPlayer = pub.turn ? pub.players.find((p) => p.id === pub.turn!.playerId) ?? null : null;
@@ -222,9 +229,6 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
   }, [announcement]);
 
   const readyCheck = pub.phase === "ready";
-  const readySeconds = readyCheck && pub.readyDeadline !== null
-    ? Math.max(0, Math.ceil((pub.readyDeadline - dealNow) / 1000))
-    : null;
   const imReady = !!mine && pub.readyIds.includes(mine.id);
   const waitingOn = pub.players.filter((p) => !pub.readyIds.includes(p.id));
   /**
@@ -324,10 +328,8 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
               <>
                 <span className="t-sub text-ink-3">
                   {pub.readyIds.length} of {pub.players.length} ready
-                  {!dealSettling && readySeconds !== null ? (
-                    <span role="timer" className="tnum block font-medium text-ink-2">
-                      {readySeconds > 0 ? `Starts in ${readySeconds}s` : "Starting…"}
-                    </span>
+                  {!dealSettling && pub.readyDeadline !== null ? (
+                    <ReadyTimer deadline={pub.readyDeadline} skew={game.skew} frozenAt={pub.pausedAt} serverNow={pub.serverNow} />
                   ) : null}
                 </span>
                 <Button
@@ -411,7 +413,14 @@ export function Table({ game, flights, onLeave }: { game: GameHook; flights: Ret
   );
 }
 
-/** Thirty seconds per human turn. Quiet until the last ten, stopped when the table is. */
+function ReadyTimer({ deadline, skew, frozenAt, serverNow }: { deadline: number; skew: number; frozenAt: number | null; serverNow: number }) {
+  const tick = useClock(250, frozenAt === null);
+  const seconds = Math.ceil((deadline - (frozenAt ?? (tick ? tick + skew : serverNow))) / 1000);
+  return <span role="timer" className="tnum block font-medium text-ink-2">
+    {seconds > 0 ? `Starts in ${seconds}s` : "Starting…"}
+  </span>;
+}
+
 function FinalStickTimer({ deadline, skew, frozenAt }: { deadline: number; skew: number; frozenAt: number | null }) {
   const tick = useClock(100, frozenAt === null);
   const remaining = Math.max(0, deadline - (frozenAt ?? tick + skew));
@@ -431,7 +440,7 @@ function TurnTimer({ deadline, skew, mine, frozenAt }: { deadline: number; skew:
     <div className="flex items-center gap-2" aria-label={`${secs} seconds left on this turn`}>
       <span className={`t-money text-[15px] ${urgent ? "text-accent" : "text-ink-3"}`}>{secs}s</span>
       <span className="h-[3px] w-12 overflow-hidden rounded-full bg-ink/10">
-        <span className={`block h-full rounded-full ${urgent ? "bg-accent" : "bg-ink-3"}`} style={{ width: `${Math.min(100, (left / 30_000) * 100)}%`, transition: "width 250ms linear" }} />
+        <span key={deadline} className={`block h-full origin-left rounded-full ${urgent ? "bg-accent" : "bg-ink-3"} ${frozenAt === null ? "motion-safe:transition-transform duration-[250ms] ease-linear" : ""}`} style={{ transform: `scaleX(${Math.min(1, left / TURN_TIMEOUT_MS)})` }} />
       </span>
       {mine && urgent ? <span className="t-footnote text-ink-3">or the turn is skipped</span> : null}
     </div>

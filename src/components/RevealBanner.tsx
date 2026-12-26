@@ -47,7 +47,7 @@ export function RevealBanner({
           const total = r.kind === "opening" ? OPENING_PEEK_MS : PEEK_REVEAL_MS;
           const left = Math.max(0, r.until - now);
           const isKing = r.kind === "kingLook";
-          const pct = isKing ? null : Math.min(100, (left / total) * 100);
+          const fraction = isKing ? null : Math.min(1, left / total);
           const title =
             r.kind === "opening" ? "Your bottom two cards" :
             r.kind === "peekOwn" ? "One of your cards" :
@@ -68,7 +68,7 @@ export function RevealBanner({
                 <div ref={r.kind === "opening" ? showOpeningCards : undefined} className="flex max-w-full items-start justify-center gap-3">
                   {r.cards.map((c, i) => (
                     <div key={c.id} className={`flex min-w-0 flex-col items-center gap-1.5 ${isKing ? "w-[100px]" : ""}`}>
-                      <FaceCard card={c} size="md" className="animate-flip-in" />
+                      <FaceCard card={c} size="md" className="animate-flip-in" style={{ animationDelay: `${i * 35}ms` }} />
                       {isKing ? (
                         <span className="t-footnote w-full text-center text-ink-3 [overflow-wrap:anywhere]">{ownerOf(r.cardIds[i])?.id === view.private?.playerId ? "Yours" : names.get(ownerOf(r.cardIds[i])?.id ?? "")}</span>
                       ) : null}
@@ -77,9 +77,9 @@ export function RevealBanner({
                 </div>
 
               </div>
-              {pct !== null ? (
+              {fraction !== null ? (
                 <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-ink/10" aria-hidden>
-                  <div className="h-full rounded-full bg-accent transition-[width] duration-100 ease-linear" style={{ width: `${pct}%` }} />
+                  <div className={`h-full origin-left rounded-full bg-accent ${frozen === null ? "motion-safe:transition-transform duration-100 ease-linear" : ""}`} style={{ transform: `scaleX(${fraction})` }} />
                 </div>
               ) : null}
             </Notification>

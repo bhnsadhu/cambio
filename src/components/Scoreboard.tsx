@@ -145,7 +145,7 @@ export function Scoreboard({
             {rows.map(({ player, score, cards, rank }, row) => {
               const won = result.winnerIds.includes(player.id);
               const isMe = player.id === me;
-              const base = 240 + row * 220;
+              const base = 90 + row * 55;
               const wins = roundsWon.get(player.id) ?? 0;
               return (
                 <tr key={player.id} className={isMe ? "bg-surface-2/60" : ""}>
@@ -167,7 +167,7 @@ export function Scoreboard({
                     <div className="flex flex-wrap gap-1.5">
                       {cards.length ? cards.map((c, i) => (
                         <div key={c.id} className="flex shrink-0 flex-col items-center gap-1">
-                          <FaceCard card={c} size="md" className="animate-flip-in motion-reduce:animate-none" style={{ animationDelay: `${base + i * 70}ms` }} />
+                          <FaceCard card={c} size="md" className="animate-flip-in motion-reduce:animate-none" style={{ animationDelay: `${base + Math.min(i, 5) * 35}ms` }} />
                           <span className="text-[10px] leading-3 font-medium text-ink-3" aria-label={`Card position ${player.hand.indexOf(c.id) + 1}`}>{player.hand.indexOf(c.id) + 1}</span>
                         </div>
                       )) : <span className="t-sub text-ink-3">No cards</span>}

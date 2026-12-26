@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "@/lib/client/motion";
 import type { LogEntry, PlayerPublic } from "@/lib/game/types";
 import { KICKER, restOfSentence } from "./Announcements";
 import { PlayerName } from "./ui";
@@ -25,9 +26,13 @@ export function EventFeed({
 }) {
   const ref = useRef<HTMLOListElement>(null);
   const lastSeq = log[log.length - 1]?.seq;
+  const [firstSeq] = useState(lastSeq ?? -1);
+  const mounted = useRef(false);
   useEffect(() => {
     const el = ref.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: mounted.current && !prefersReducedMotion() ? "smooth" : "instant" });
+    mounted.current = true;
   }, [lastSeq]);
 
   // Nothing is traced once the feed is left, whichever line the cursor exits.
@@ -44,7 +49,7 @@ export function EventFeed({
       ) : (
         <ol ref={ref} className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 pb-5" onMouseLeave={() => onTrace([])}>
           {log.map((e) => (
-            <Line key={e.seq} entry={e} players={players} me={me} onTrace={onTrace} />
+            <Line key={e.seq} entry={e} fresh={e.seq > firstSeq} players={players} me={me} onTrace={onTrace} />
           ))}
         </ol>
       )}
@@ -54,11 +59,13 @@ export function EventFeed({
 
 function Line({
   entry,
+  fresh,
   players,
   me,
   onTrace,
 }: {
   entry: LogEntry;
+  fresh: boolean;
   players: PlayerPublic[];
   me: string | null;
   onTrace: (cardIds: string[]) => void;
@@ -77,7 +84,8 @@ function Line({
   return (
     <li
       className={[
-        "animate-fade -mx-2 rounded-[10px] px-2 py-1 transition-colors duration-150",
+        "-mx-2 rounded-[10px] px-2 py-1 transition-colors duration-150",
+        fresh ? "animate-fade" : "",
         traceable ? "cursor-help hover:bg-surface-2" : "",
       ].join(" ")}
       onMouseEnter={traceable ? () => onTrace(cards) : undefined}

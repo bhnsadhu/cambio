@@ -59,20 +59,19 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
-  --animate-rise: rise 240ms var(--ease-out) both;
-  --animate-pop: pop 240ms var(--ease-out) both;
-  --animate-fade: fade 200ms var(--ease-out) both;
-  --animate-flip-in: flip-in 300ms var(--ease-in-out) both;
-  --animate-settle: settle 220ms var(--ease-out) both;
-  --animate-slide-in: slide-in 280ms var(--ease-out) both;
+  --animate-rise: rise 210ms var(--ease-out) backwards;
+  --animate-pop: pop 180ms var(--ease-out) backwards;
+  --animate-fade: fade 150ms var(--ease-out) backwards;
+  --animate-flip-in: flip-in 240ms var(--ease-out) backwards;
+  --animate-slide-in: slide-in 240ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes pop {
-  from { opacity: 0; transform: scale(0.94) translateY(4px); }
+  from { opacity: 0; transform: scale(0.97) translateY(3px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes fade {
@@ -80,29 +79,20 @@
   to { opacity: 1; }
 }
 @keyframes flip-in {
-  from { transform: perspective(900px) rotateY(-90deg); opacity: 0.4; }
+  from { transform: perspective(900px) rotateY(-80deg); opacity: 0; }
   to { transform: perspective(900px) rotateY(0deg); opacity: 1; }
-}
-@keyframes settle {
-  from { transform: scale(1.04); }
-  to { transform: none; }
 }
 @keyframes slide-in {
   from { transform: translateX(16px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
-@keyframes shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
-}
 @keyframes pip {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(0.6); opacity: 0.55; }
+  50% { transform: scale(0.82); opacity: 0.6; }
 }
 @keyframes spotlight {
-  0%   { box-shadow: 0 0 0 1.5px var(--color-accent), 0 0 0 0 rgb(79 240 168 / 0.5); }
-  70%  { box-shadow: 0 0 0 1.5px var(--color-accent), 0 0 0 13px rgb(79 240 168 / 0); }
-  100% { box-shadow: 0 0 0 1.5px var(--color-accent), 0 0 0 0 rgb(79 240 168 / 0); }
+  from { transform: scale(1); opacity: 0.55; }
+  80%, to { transform: scale(1.18, 1.13); opacity: 0; }
 }
 @keyframes countdown {
   from { transform: scaleX(1); }
@@ -217,7 +207,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--color-accent);
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 300ms var(--ease-in-out);
+  transition: transform 280ms var(--ease-in-out);
 }
 .flip[data-face="up"] .flip-inner { transform: rotateY(180deg); }
 .flip-side {
@@ -246,15 +236,10 @@ html[data-theme="light"] .hairline { box-shadow: inset 0 1px 0 rgb(255 255 255 /
 .ring-turn { box-shadow: 0 0 0 1.5px var(--color-ink), var(--shadow-card); }
 .ring-accent { box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-card); }
 
-.press { transition: transform 100ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out), opacity 150ms var(--ease-out); }
-.press:active { transform: scale(0.97); }
-
-.skeleton {
-  background: linear-gradient(90deg, var(--color-surface-2) 0%, rgb(255 255 255 / 0.06) 50%, var(--color-surface-2) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s var(--ease-in-out) infinite;
+.press { transition: transform 160ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out), opacity 150ms var(--ease-out); }
+@media (prefers-reduced-motion: no-preference) {
+  .press:active:not(:disabled):not(:focus-visible) { transform: scale(0.97); transition-duration: 100ms; }
 }
-html[data-theme="light"] .skeleton { background-image: linear-gradient(90deg, var(--color-surface-2) 0%, rgb(255 255 255 / 0.6) 50%, var(--color-surface-2) 100%); }
 
 .pip { animation: pip 1.6s var(--ease-in-out) infinite; }
 
@@ -265,6 +250,14 @@ html[data-theme="light"] .skeleton { background-image: linear-gradient(90deg, va
  */
 .spotlight {
   border-radius: calc(var(--tile-r) + 3px);
+  box-shadow: 0 0 0 1.5px var(--color-accent);
+}
+.spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 3px var(--color-accent);
   animation: spotlight 1.5s var(--ease-out) infinite;
 }
 
@@ -272,8 +265,9 @@ html[data-theme="light"] .skeleton { background-image: linear-gradient(90deg, va
 .hero-drift { mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
-  .spotlight, .pip, .skeleton { animation: none; }
-  .spotlight { box-shadow: 0 0 0 1.5px var(--color-accent); }
+  .spotlight::after { display: none; }
+  .flip-inner { transition: none; }
+  .pip, .animate-flip-in, .animate-pop, .animate-rise, .animate-slide-in { animation: none; }
 }
 
 ::selection { background: rgb(79 240 168 / 0.3); }

@@ -34,8 +34,8 @@ export interface PanelProps {
 }
 
 export function PlayerPanel({ player, isMe, isTurn, turnStage, isCaller, owesCard, cueFor, selectedCardId, onCard, revealed, hidden, spotlit, inTheSpotlight, holding, ready, positions }: PanelProps) {
-  const ring = inTheSpotlight ? "ring-accent" : isCaller ? "ring-accent" : ready === true ? "ring-accent" : isTurn ? "ring-turn" : "hairline";
-  const surface = isTurn || inTheSpotlight || ready === true ? "bg-surface-2" : "bg-surface";
+  const lit = isTurn || inTheSpotlight || ready === true;
+  const ring = inTheSpotlight || isCaller || ready === true ? "ring-accent" : "ring-turn";
   const stageText = isTurn
     ? turnStage === "draw" ? "To draw" : turnStage === "decide" ? "Deciding" : turnStage === "power" ? "Using a power" : ""
     : "";
@@ -43,9 +43,10 @@ export function PlayerPanel({ player, isMe, isTurn, turnStage, isCaller, owesCar
 
   return (
     <section
-      className={`relative row-span-3 grid min-w-0 grid-rows-subgrid gap-3 rounded-panel px-3 pt-3 pb-4 transition-[box-shadow,background-color] duration-300 ease-out xl:gap-4 xl:px-4 xl:pt-4 xl:pb-5 ${surface} ${ring}`}
+      className="relative isolate row-span-3 grid min-w-0 grid-rows-subgrid gap-3 rounded-panel bg-surface px-3 pt-3 pb-4 hairline xl:gap-4 xl:px-4 xl:pt-4 xl:pb-5"
       aria-label={`${player.name}'s hand`}
     >
+      <div aria-hidden className={`pointer-events-none absolute inset-0 -z-10 rounded-panel transition-opacity duration-150 ease-out ${ring} ${lit ? "bg-surface-2" : ""} ${lit || isCaller ? "opacity-100" : "opacity-0"}`} />
       <header className="flex min-h-24 flex-wrap items-start justify-between gap-2 sm:min-h-20 xl:min-h-16">
         <div className="min-w-0">
           <div className="flex min-h-10 items-center gap-2">

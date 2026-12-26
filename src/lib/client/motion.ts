@@ -8,7 +8,7 @@ export const EASE_OUT = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 export const EASE_IN_OUT = "cubic-bezier(0.65, 0, 0.35, 1)";
 export const ENTER_MS = 260;
 export const STAGGER_MS = 60;
-export const FLIP_MS = 300;
+export const FLIP_MS = 280;
 /** A loading state stays invisible this long, so a fast load never flashes it. */
 export const LOADING_GRACE_MS = 400;
 

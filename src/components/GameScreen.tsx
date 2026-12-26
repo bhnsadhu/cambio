@@ -207,7 +207,7 @@ function LeaveTableDialog({ phase, busy, onCancel, onLeave }: { phase: string; b
   }, [busy, onCancel]);
   return (
     <div ref={ref} tabIndex={-1} role="dialog" aria-modal aria-labelledby="leave-table-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 outline-none animate-fade">
-      <div className="w-full max-w-[520px] rounded-panel bg-surface p-6 shadow-float hairline sm:p-8">
+      <div className="w-full max-w-[520px] animate-rise rounded-panel bg-surface p-6 shadow-float hairline sm:p-8">
         <h2 id="leave-table-title" className="t-title2">Leave this table?</h2>
         <p className="t-body mt-3 text-ink-2">
           {phase === "lobby" ? "Your seat will be opened for another player."

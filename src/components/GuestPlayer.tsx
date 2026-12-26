@@ -92,7 +92,7 @@ export function GuestPlayerDialog({ initial, next, view, playerId, onClose, onAp
   };
   return createPortal(
     <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal aria-labelledby="guest-player-title" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 outline-none animate-fade">
-      <div className="max-h-[calc(100dvh-32px)] w-full max-w-[640px] overflow-y-auto overscroll-contain rounded-panel bg-surface p-5 shadow-float hairline sm:p-8">
+      <div className="max-h-[calc(100dvh-32px)] w-full max-w-[640px] animate-rise overflow-y-auto overscroll-contain rounded-panel bg-surface p-5 shadow-float hairline sm:p-8">
         <div className="flex min-w-0 items-center gap-4">
           <Avatar identity={name || "Guest"} avatarId={avatarId} size={64} />
           <div className="min-w-0"><h2 id="guest-player-title" className="t-title2">Your guest player</h2><div className="mt-2"><Chip>Guest</Chip></div></div>
