@@ -6,6 +6,16 @@ import { FaceCard } from "./cards";
 import { Notification } from "./Notification";
 import { OPENING_PEEK_MS, PEEK_REVEAL_MS } from "@/lib/game/engine";
 
+// On short screens, scroll anchoring can push the ranks above the viewport
+// when the ready controls disappear. Check once on mount, never on timer ticks.
+function showOpeningCards(cards: HTMLDivElement | null) {
+  if (!cards || !cards.closest('[data-docked="true"]')) return;
+  const frame = requestAnimationFrame(() => {
+    if (cards.getBoundingClientRect().top < 0) cards.scrollIntoView({ block: "center" });
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 /**
  * Names what you are allowed to see and counts down. The tiles themselves
  * turn over for the same window; when this closes, everything is face down.
@@ -55,7 +65,7 @@ export function RevealBanner({
                   </p>
                   {hint ? <p className="t-footnote mt-2 max-w-[220px] text-ink-3">{hint}</p> : null}
                 </div>
-                <div className="flex max-w-full items-start justify-center gap-3">
+                <div ref={r.kind === "opening" ? showOpeningCards : undefined} className="flex max-w-full items-start justify-center gap-3">
                   {r.cards.map((c, i) => (
                     <div key={c.id} className={`flex min-w-0 flex-col items-center gap-1.5 ${isKing ? "w-[100px]" : ""}`}>
                       <FaceCard card={c} size="md" className="animate-flip-in" />
