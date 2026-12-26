@@ -22,6 +22,9 @@ import { loadById, runAction } from "./store";
  */
 
 const LEASE_SECONDS = 20;
+const RENEW_AFTER_MS = (LEASE_SECONDS * 1000) / 2;
+// While this runner owns the lease, a human move cannot wake a second one.
+const RECHECK_MS = 2_000;
 // A readable pace means a full round of bot turns takes real minutes, not
 // seconds, to play out — these bound one continuous invocation generously
 // enough to usually see a round through in one go. If a table still runs
@@ -49,6 +52,7 @@ export function spawnBots(gameId: string) {
 }
 
 export async function runBots(gameId: string): Promise<void> {
+  let renewAt = Date.now() + RENEW_AFTER_MS;
   const acquired = await rpc<boolean>("game_bot_lease", { p_id: gameId, p_seconds: LEASE_SECONDS });
   if (!acquired) return;
   const salt = newId();
@@ -62,6 +66,10 @@ export async function runBots(gameId: string): Promise<void> {
 
   try {
     for (let i = 0; i < MAX_ITERATIONS && Date.now() - started < MAX_WALL_MS; i++) {
+      if (Date.now() >= renewAt) {
+        renewAt = Date.now() + RENEW_AFTER_MS;
+        await rpc("game_bot_lease", { p_id: gameId, p_seconds: LEASE_SECONDS, p_renew: true });
+      }
       const row = await loadById(gameId);
       if (!row) return;
       const now = Date.now();
@@ -70,9 +78,17 @@ export async function runBots(gameId: string): Promise<void> {
 
       // Fire anything whose delay has elapsed; otherwise wait for the earliest.
       let ready: BotPlan | null = null;
-      let soonest = Infinity;
+      let soonest = renewAt;
       for (const plan of plans) {
-        const since = waitedSince.get(plan.intent) ?? (waitedSince.set(plan.intent, now), now);
+        // Countdown plans already subtract the elapsed time on every pass.
+        // Only a bot's thinking time runs from when it first chose the move.
+        let since = now;
+        if (plan.action.type === "timeout" || plan.action.type === "advance") {
+          soonest = Math.min(soonest, now + RECHECK_MS);
+        } else {
+          since = waitedSince.get(plan.intent) ?? now;
+          waitedSince.set(plan.intent, since);
+        }
         const readyAt = since + plan.delayMs;
         if (readyAt <= now && !ready) ready = plan;
         soonest = Math.min(soonest, readyAt);
@@ -92,8 +108,7 @@ export async function runBots(gameId: string): Promise<void> {
         waitedSince.delete(ready.intent);
         continue;
       }
-      await rpc("game_bot_lease", { p_id: gameId, p_seconds: LEASE_SECONDS, p_renew: true });
-      await sleep(Math.min(Math.max(soonest - now, 30), 12_000));
+      await sleep(Math.max(soonest - Date.now(), 30));
     }
   } finally {
     await rpc("game_bot_release", { p_id: gameId }).catch(() => {});
