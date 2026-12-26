@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Card } from "@/lib/game/types";
 import { LOGO, TILE_RADIUS } from "@/lib/logo/mark";
+import { watchLogoMotion } from "@/lib/logo/visibility";
 import { EASE_IN_OUT, EASE_OUT, ENTER_MS, LOADING_GRACE_MS, prefersReducedMotion, takeIntro } from "@/lib/client/motion";
 import { CardBack, FaceCard } from "./cards";
 
@@ -37,24 +38,30 @@ function metrics(size: number) {
   };
 }
 
-/**
- * The hero deal is a showpiece, slower than motion at the table: a deck
- * appears in the middle, each card peels off and sweeps out to the arc with
- * a small overshoot, and the ace lifts and turns over last.
- */
-const DECK_IN = 380;
-const DEAL_GAP = 130;
-const SWEEP = 560;
-const FLIP_PAUSE = 150;
-const FLIP_SLOW = 650;
-/** The breath that follows: a slow ripple round the arc and a gentle hover. */
+/** Cards leave the center in a continuous fan. The ace turns as the last card settles. */
+const DECK_IN = 220;
+const DEAL_GAP = 86;
+const SWEEP = 440;
+const FLIP_SLOW = 440;
 const BREATH_MS = 5600;
 const HOVER_MS = 7200;
 
-/** Loading: one cycle deals the arc card by card, holds it, then clears. */
-const LOOP_STAGGER = 75;
-const LOOP_HOLD = 520;
-const LOOP_MS = (LOGO.cards.length - 1) * LOOP_STAGGER + ENTER_MS + LOOP_HOLD + ENTER_MS;
+/** A shallow arc with the same bend and lift at every size, sampled once per deal. */
+function sweepFrames(i: number, u: number) {
+  const card = LOGO.cards[i];
+  const dx = (LOGO.deck.x - card.x) * u;
+  const dy = (LOGO.deck.y - card.y - i * 0.32) * u;
+  // A back looks the same either way up. Take the shorter turn out of the stack.
+  const from = card.ace ? 0 : Math.round(card.rotate / 180) * 180;
+  return Array.from({ length: 9 }, (_, k) => {
+    const t = k / 8;
+    const lift = 4 * t * (1 - t);
+    const x = dx * (1 - t) + dy * 0.1 * lift;
+    const y = dy * (1 - t) - dx * 0.1 * lift;
+    const angle = from + (card.rotate - from) * t;
+    return { transform: `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${1 + 0.06 * lift})` };
+  });
+}
 
 export type LogoMode = "static" | "animated" | "loading";
 
@@ -85,7 +92,6 @@ export function Logo({ size, mode = "static", tile = false, decorative = false, 
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const running = useRef<Animation[]>([]);
-  const breathing = useRef<Animation[]>([]);
   const dealing = useRef(false);
   // Decided once per mounted logo, so a remount in development still plays it.
   const claimed = useRef<boolean | null>(null);
@@ -96,143 +102,96 @@ export function Logo({ size, mode = "static", tile = false, decorative = false, 
   const stop = useCallback(() => {
     for (const a of running.current) a.cancel();
     running.current = [];
-  }, []);
-  const rest = useCallback(() => {
-    for (const a of breathing.current) a.cancel();
-    breathing.current = [];
+    dealing.current = false;
   }, []);
 
   const deal = useCallback(() => {
     const root = ref.current;
-    if (!root || typeof root.animate !== "function") return;
+    if (!root || typeof root.animate !== "function" || dealing.current) return;
     stop();
-    rest();
     dealing.current = true;
+    const mark = root.querySelector<HTMLElement>("[data-logo-mark]")!;
+    running.current.push(mark.animate([
+      { transform: "scale(0.94)", opacity: 0 },
+      { transform: "scale(1)", opacity: 1 },
+    ], { duration: DECK_IN, easing: EASE_OUT, fill: "backwards" }));
+
     const cards = root.querySelectorAll<HTMLElement>("[data-logo-card]");
-    const last = cards.length - 1;
+    // Dealing from underneath lets DOM order handle overlaps for the whole flight.
     cards.forEach((el, i) => {
-      const c = LOGO.cards[i];
-      // The deck: every card stacked at the center, a hair apart, the ace's back on top.
-      const dx = (LOGO.deck.x - c.x) * u;
-      const dy = (LOGO.deck.y - c.y) * u - i * 0.35 * u;
-      // Outward, past its place, before it settles: the direction the card lies from the center.
-      const rad = (c.rotate * Math.PI) / 180;
-      const ox = Math.cos(rad) * 1.4 * u;
-      const oy = Math.sin(rad) * 1.4 * u;
-      const leave = DECK_IN + i * DEAL_GAP;
-      const total = leave + SWEEP;
-      const at = (ms: number) => ms / total;
-      running.current.push(el.animate([
-        { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(0.96)`, opacity: 0, zIndex: i, offset: 0 },
-        { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(1)`, opacity: 1, zIndex: i, offset: at(DECK_IN * 0.8) },
-        { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(1)`, opacity: 1, zIndex: i, offset: at(leave), easing: EASE_OUT },
-        // Lifted over the deck while it travels.
-        { transform: `translate(${dx * 0.45}px, ${dy * 0.45}px) rotate(${c.rotate * 0.7}deg) scale(1.08)`, opacity: 1, zIndex: 50, offset: at(leave + SWEEP * 0.45) },
-        { transform: `translate(${ox}px, ${oy}px) rotate(${c.rotate}deg) scale(1.02)`, opacity: 1, zIndex: 50, offset: at(leave + SWEEP * 0.82), easing: EASE_IN_OUT },
-        { transform: `translate(0px, 0px) rotate(${c.rotate}deg) scale(1)`, opacity: 1, zIndex: 50, offset: 1 },
-      ], { duration: total, fill: "backwards" }));
+      running.current.push(el.animate(sweepFrames(i, u), {
+        delay: DECK_IN + i * DEAL_GAP, duration: SWEEP, easing: EASE_IN_OUT, fill: "backwards",
+      }));
     });
-    // The ace lands face down like the rest, then lifts and turns over slowly.
-    const flip = root.querySelector<HTMLElement>("[data-logo-flip]");
-    if (flip) {
-      running.current.push(flip.animate([
-        { transform: "rotateY(0deg) scale(1)" },
-        { transform: "rotateY(90deg) scale(1.16)", offset: 0.5 },
-        { transform: "rotateY(180deg) scale(1)" },
-      ], { duration: FLIP_SLOW, delay: DECK_IN + last * DEAL_GAP + SWEEP + FLIP_PAUSE, easing: EASE_IN_OUT, fill: "backwards" }));
-    }
-    // Once dealt, release the animations and paint fresh cards. The browser
-    // rasterizes nodes it has animated slightly differently, and the final
-    // frame must match the static logo pixel for pixel.
+    const flip = root.querySelector<HTMLElement>("[data-logo-flip]")!;
+    running.current.push(flip.animate([
+      { transform: "rotateY(0deg) scale(1)" },
+      { transform: "rotateY(90deg) scale(1.1)" },
+      { transform: "rotateY(180deg) scale(1)" },
+    ], {
+      duration: FLIP_SLOW, delay: DECK_IN + (cards.length - 1) * DEAL_GAP + SWEEP,
+      easing: EASE_IN_OUT, fill: "backwards",
+    }));
+
+    // Paint fresh cards when the deal finishes so the resting raster matches the static logo.
     const dealt = running.current;
     void Promise.all(dealt.map((a) => a.finished)).then(() => {
       if (running.current !== dealt) return;
       stop();
-      dealing.current = false;
+      claimed.current = false;
       setGeneration((g) => g + 1);
     }, () => {});
-  }, [stop, rest, u]);
-
-  /** A slow ripple runs round the arc, each card easing outward and back, while the whole mark hovers. */
-  const breath = useCallback(() => {
-    const root = ref.current;
-    if (!root || typeof root.animate !== "function") return;
-    rest();
-    const reach = 1.5 * u;
-    root.querySelectorAll<HTMLElement>("[data-logo-idle]").forEach((el, i) => {
-      // Inside a card turned along the arc, +x points away from the center.
-      breathing.current.push(el.animate([
-        { transform: "translateX(0px) rotate(0deg)" },
-        { transform: `translateX(${reach}px) rotate(1.2deg)`, offset: 0.5 },
-        { transform: "translateX(0px) rotate(0deg)" },
-      ], { duration: BREATH_MS, delay: -(LOGO.cards.length - i) * 280, iterations: Infinity, easing: EASE_IN_OUT }));
-    });
-    const mark = root.querySelector<HTMLElement>("[data-logo-mark]");
-    if (mark) {
-      breathing.current.push(mark.animate([
-        { transform: "translateY(0px)" },
-        { transform: `translateY(${-1.2 * u}px)`, offset: 0.5 },
-        { transform: "translateY(0px)" },
-      ], { duration: HOVER_MS, iterations: Infinity, easing: EASE_IN_OUT }));
-    }
-  }, [rest, u]);
-
-  const loop = useCallback(() => {
-    const root = ref.current;
-    if (!root || typeof root.animate !== "function") return;
-    stop();
-    const fadeAt = 1 - ENTER_MS / LOOP_MS;
-    root.querySelectorAll<HTMLElement>("[data-logo-card]").forEach((el, i) => {
-      const c = LOGO.cards[i];
-      const dx = (LOGO.deck.x - c.x) * u * 0.3;
-      const dy = (LOGO.deck.y - c.y) * u * 0.3;
-      const from = `translate(${dx}px, ${dy}px) rotate(${c.rotate}deg)`;
-      const at = `translate(0px, 0px) rotate(${c.rotate}deg)`;
-      const start = (i * LOOP_STAGGER) / LOOP_MS;
-      const land = (i * LOOP_STAGGER + ENTER_MS) / LOOP_MS;
-      running.current.push(el.animate([
-        { transform: from, opacity: 0, offset: 0 },
-        { transform: from, opacity: 0, offset: start, easing: EASE_OUT },
-        { transform: at, opacity: 1, offset: land },
-        { transform: at, opacity: 1, offset: fadeAt, easing: EASE_OUT },
-        { transform: at, opacity: 0, offset: 1 },
-      ], { duration: LOOP_MS, iterations: Infinity }));
-    });
   }, [stop, u]);
 
-  useEffect(() => {
-    if (mode !== "animated") return;
-    const el = ref.current;
-    const start = () => {
-      if (claimed.current === null) claimed.current = intro ? takeIntro(intro) : !prefersReducedMotion();
-      if (claimed.current) deal();
-    };
-    // A logo on a view that is not displayed yet keeps its intro until it is.
-    if (el && el.getClientRects().length === 0 && typeof ResizeObserver !== "undefined") {
-      const watch = new ResizeObserver(() => {
-        if (!el.getClientRects().length) return;
-        watch.disconnect();
-        start();
-      });
-      watch.observe(el);
-      return () => { watch.disconnect(); stop(); };
-    }
-    start();
-    return stop;
-  }, [mode, intro, deal, stop]);
+  // Each half of the ripple eases to rest before changing direction. Start
+  // at the landed positions so the first idle frame doesn't nudge the cards.
+  const breath = useCallback((root: HTMLElement) => {
+    root.querySelectorAll<HTMLElement>("[data-logo-idle]").forEach((el, i) => {
+      running.current.push(el.animate([
+        { transform: "translateX(0px) rotate(0deg)" },
+        { transform: `translateX(${1.2 * u}px) rotate(1deg)` },
+      ], { duration: BREATH_MS / 2, delay: i * 190, direction: "alternate", iterations: Infinity, easing: EASE_IN_OUT }));
+    });
+    const mark = root.querySelector<HTMLElement>("[data-logo-mark]")!;
+    running.current.push(mark.animate([
+      { transform: "translateY(0px)" },
+      { transform: `translateY(${-1.2 * u}px)` },
+    ], { duration: HOVER_MS / 2, direction: "alternate", iterations: Infinity, easing: EASE_IN_OUT }));
+  }, [u]);
 
-  // Breathing starts on mount, and again on the fresh cards after every deal.
-  useEffect(() => {
-    if (!breathe || dealing.current || prefersReducedMotion()) return;
-    breath();
-    return rest;
-  }, [breathe, generation, breath, rest]);
+  // Keep the silhouette visible between waves instead of blinking out on every loop.
+  const loop = useCallback((root: HTMLElement) => {
+    root.querySelectorAll<HTMLElement>("[data-logo-card]").forEach((el, i) => {
+      const c = LOGO.cards[i];
+      const dx = (LOGO.deck.x - c.x) * u;
+      const dy = (LOGO.deck.y - c.y) * u;
+      const at = `translate(0px, 0px) rotate(${c.rotate}deg)`;
+      const delay = i * 48;
+      running.current.push(el.animate([
+        { transform: `translate(${dx * 0.3}px, ${dy * 0.3}px) rotate(${c.rotate}deg)`, opacity: 0 },
+        { transform: at, opacity: 1 },
+      ], { duration: ENTER_MS, delay, easing: EASE_OUT, fill: "backwards" }));
+      running.current.push(el.animate([
+        { transform: at, opacity: 1, easing: EASE_IN_OUT },
+        { transform: `translate(${dx * 0.1}px, ${dy * 0.1}px) rotate(${c.rotate}deg)`, opacity: 0.55, offset: 0.25, easing: EASE_IN_OUT },
+        { transform: at, opacity: 1, offset: 0.5 },
+        { transform: at, opacity: 1 },
+      ], { duration: 1500, delay: ENTER_MS + 350 + i * 75, iterations: Infinity }));
+    });
+  }, [u]);
 
-  useEffect(() => {
-    if (mode !== "loading" || !visible || prefersReducedMotion()) return;
-    loop();
-    return stop;
-  }, [mode, visible, loop, stop]);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (mode === "static" || !visible || !root || typeof root.animate !== "function") return;
+    let first = true;
+    return watchLogoMotion(root, () => {
+      if (mode === "loading") return loop(root);
+      if (claimed.current === null) claimed.current = intro ? takeIntro(intro) : true;
+      if (first && claimed.current) deal();
+      else if (breathe) breath(root);
+      first = false;
+    }, stop);
+  }, [mode, visible, intro, breathe, generation, breath, deal, loop, stop]);
 
   const replay = () => { if (!prefersReducedMotion()) deal(); };
 

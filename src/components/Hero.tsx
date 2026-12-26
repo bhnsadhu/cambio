@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { Card } from "@/lib/game/types";
 import { EASE_IN_OUT } from "@/lib/client/motion";
+import { watchLogoMotion } from "@/lib/logo/visibility";
 import { CardBack, FaceCard } from "./cards";
 import { Logo } from "./Logo";
 
@@ -25,8 +26,6 @@ export function Hero({ children }: { children?: ReactNode }) {
   );
 }
 
-const reducedQuery = "(prefers-reduced-motion: reduce)";
-
 const KING: Card = { id: "drift-king", rank: "K", suit: "H" };
 
 /** Faint cards crossing behind the mark, slowly, at different depths. The red king leads. */
@@ -42,44 +41,40 @@ const DRIFT: { left: number; top: number; width: number; tilt: number; seconds: 
 
 function HeroDrift() {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const layer = ref.current;
-    if (!layer || typeof layer.animate !== "function" || window.matchMedia(reducedQuery).matches) return;
-    let animations: Animation[] = [];
-    const start = () => {
-      for (const a of animations) a.cancel();
-      animations = [];
-      const width = layer.clientWidth;
-      const margin = 90;
+    if (!layer || typeof layer.animate !== "function") return;
+    const animations: Animation[] = [];
+    return watchLogoMotion(layer, () => {
+      // Container units keep the same phase on resize, even when a mobile
+      // browser's toolbars appear. Both ends wrap outside the clipped layer.
+      const margin = 22;
       layer.querySelectorAll<HTMLElement>("[data-drift]").forEach((el, i) => {
         const card = DRIFT[i];
-        const from = -(card.left / 100) * width - margin;
-        const to = width - (card.left / 100) * width + margin;
+        const from = -card.left - margin;
+        const to = 100 - card.left + margin;
         const duration = card.seconds * 1000;
         // Phased so the first frame is exactly where the card was painted.
         const phase = -from / (to - from);
-        animations.push(el.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], {
+        animations.push(el.animate([{ transform: `translateX(${from}cqw)` }, { transform: `translateX(${to}cqw)` }], {
           duration, delay: -phase * duration, iterations: Infinity, easing: "linear",
         }));
         const sway = el.firstElementChild as HTMLElement | null;
         if (sway) {
           animations.push(sway.animate([
             { transform: `translateY(0px) rotate(${card.tilt}deg)` },
-            { transform: `translateY(${i % 2 ? 7 : -7}px) rotate(${card.tilt + (i % 2 ? -7 : 7)}deg)`, offset: 0.5 },
-            { transform: `translateY(0px) rotate(${card.tilt}deg)` },
-          ], { duration: 9000 + i * 1300, iterations: Infinity, easing: EASE_IN_OUT }));
+            { transform: `translateY(${i % 2 ? 7 : -7}px) rotate(${card.tilt + (i % 2 ? -7 : 7)}deg)` },
+          ], { duration: 4500 + i * 650, direction: "alternate", iterations: Infinity, easing: EASE_IN_OUT }));
         }
       });
-    };
-    start();
-    let resize = 0;
-    const onResize = () => { window.clearTimeout(resize); resize = window.setTimeout(start, 150); };
-    window.addEventListener("resize", onResize);
-    return () => { window.removeEventListener("resize", onResize); window.clearTimeout(resize); for (const a of animations) a.cancel(); };
+    }, () => {
+      for (const animation of animations) animation.cancel();
+      animations.length = 0;
+    });
   }, []);
 
   return (
-    <div ref={ref} aria-hidden data-hero-drift className="hero-drift pointer-events-none absolute inset-x-0 top-0 -z-10 h-[60%] overflow-hidden sm:h-[70%]">
+    <div ref={ref} aria-hidden data-hero-drift className="hero-drift @container pointer-events-none absolute inset-x-0 top-0 -z-10 h-[60%] overflow-hidden sm:h-[70%]">
       {DRIFT.map((card, i) => {
         const vars = { "--tile-w": `${card.width}px`, "--tile-h": `${card.width * 1.42}px`, "--tile-r": `${card.width * 0.16}px` } as CSSProperties;
         return (

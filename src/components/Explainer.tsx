@@ -63,10 +63,11 @@ export function Explainer({ onDone, onRules }: { onDone: () => void; onRules?: (
           <p className="t-body mt-2 text-ink-2" key={`b${i}`}>{step.body}</p>
           {onRules ? <button type="button" onClick={onRules} className="t-sub mt-3 self-start font-medium text-ink-2 hover:text-ink">Read full rules</button> : null}
           <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-7">
-            <div className="flex items-center gap-1.5 lg:hidden" aria-hidden>
+            <div className="relative flex items-center gap-3 px-1.5 lg:hidden" aria-hidden>
               {STEPS.map((_, k) => (
-                <span key={k} className={`h-1.5 rounded-full transition-all duration-200 ease-out ${k === i ? "w-5 bg-ink" : "w-1.5 bg-line-strong"}`} />
+                <span key={k} className="size-1.5 rounded-full bg-line-strong" />
               ))}
+              <span className="absolute left-0 h-1.5 w-4.5 rounded-full bg-ink motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out" style={{ transform: `translateX(${100 * i}%)` }} />
             </div>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {!last ? <Button variant="ghost" onClick={onDone}>Skip</Button> : null}
@@ -86,15 +87,17 @@ export function Explainer({ onDone, onRules }: { onDone: () => void; onRules?: (
 
 /** Four cards dealt from the middle, the first time this step is seen. */
 function Art1() {
-  const ref = useEntrance<HTMLDivElement>("explainer-deal", (grid) => [...grid.children].map((child, i) => {
-    const card = child as HTMLElement;
-    const dx = grid.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2);
-    const dy = grid.clientHeight / 2 - (card.offsetTop + card.offsetHeight / 2);
-    return card.animate([
+  const ref = useEntrance<HTMLDivElement>("explainer-deal", (grid) => {
+    const cx = grid.clientWidth / 2;
+    const cy = grid.clientHeight / 2;
+    const cards = [...grid.querySelectorAll<HTMLElement>(".card-back")].map((card) => ({
+      card, dx: cx - (card.offsetLeft + card.offsetWidth / 2), dy: cy - (card.offsetTop + card.offsetHeight / 2),
+    }));
+    return cards.map(({ card, dx, dy }, i) => card.animate([
       { transform: `translate(${dx}px, ${dy}px) scale(0.94)`, opacity: 0 },
       { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
-    ], { duration: ENTER_MS, delay: 120 + i * STAGGER_MS, easing: EASE_OUT, fill: "backwards" });
-  }));
+    ], { duration: ENTER_MS, delay: 80 + i * STAGGER_MS, easing: EASE_OUT, fill: "backwards" }));
+  });
   return (
     <div ref={ref} className="relative grid grid-cols-2 gap-2.5">
       {[0, 1, 2, 3].map((k) => <CardBack key={k} size="md" />)}
@@ -118,7 +121,7 @@ function Turned({ card }: { card: Card }) {
 function Art2() {
   const ref = useEntrance<HTMLDivElement>("explainer-peek", (grid) => [...grid.querySelectorAll<HTMLElement>("[data-turn]")].map((inner, i) =>
     inner.animate([{ transform: "rotateY(0deg)" }, { transform: "rotateY(180deg)" }], {
-      duration: FLIP_MS, delay: 240 + i * 75, easing: EASE_IN_OUT, fill: "backwards",
+      duration: FLIP_MS, delay: 100 + i * STAGGER_MS, easing: EASE_IN_OUT, fill: "backwards",
     })));
   return (
     <div className="flex flex-col items-center gap-3">
@@ -129,7 +132,7 @@ function Art2() {
         <Turned card={{ id: "x2", rank: "K", suit: "H" }} />
       </div>
       <div className="h-[3px] w-[122px] overflow-hidden rounded-full bg-line-strong">
-        <div className="h-full origin-left rounded-full bg-ink animate-[countdown_4s_linear_infinite] motion-reduce:animate-none" />
+        <div className="h-full origin-left rounded-full bg-ink animate-[countdown_5s_linear_forwards] motion-reduce:animate-none" />
       </div>
     </div>
   );

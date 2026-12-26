@@ -110,6 +110,28 @@ test("the header logo never animates", async ({ page }) => {
   expect(await running(page, "[data-app-header] [data-logo]")).toBe(0);
 });
 
+test("only the visible hero moves, and switching motion preferences never replays its deal", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await dealing(page, HERO);
+  await looping(page, "[data-hero-drift]");
+  const drift = await page.locator("[data-drift]").first().evaluateHandle((el) => el.getAnimations()[0]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(hero(page)).toBeVisible();
+  await expect.poll(() => running(page, HERO, "once")).toBe(0);
+  await looping(page, HERO);
+  expect(await page.locator(HERO).evaluateAll((marks) =>
+    marks.filter((el) => !el.getClientRects().length).flatMap((el) => el.getAnimations({ subtree: true })).length
+  )).toBe(0);
+  expect(await drift.evaluate((animation) => animation.playState)).toBe("running");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => running(page, '[aria-labelledby="hero-title"]')).toBe(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await looping(page, HERO);
+  expect(await running(page, HERO, "once")).toBe(0);
+});
+
 test("reduced motion skips every logo and card animation", async ({ browser }) => {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
