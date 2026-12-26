@@ -35,7 +35,7 @@ export function Leaderboard({ initialScope }: { initialScope: LeaderboardScope |
         </div>
         <nav className="flex gap-2" aria-label="Leaderboard views">
           {(["friends", "all"] as const).map((value) => (
-            <Link key={value} href={`/leaderboard?scope=${value}`} aria-current={scope === value ? "page" : undefined}
+            <Link key={value} href={`/leaderboard?scope=${value}`} rel="nofollow" aria-current={scope === value ? "page" : undefined}
               className={buttonClass({ variant: scope === value ? "primary" : "secondary" })}>
               {value === "friends" ? "Friends" : "All players"}
             </Link>

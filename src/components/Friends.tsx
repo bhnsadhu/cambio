@@ -81,7 +81,7 @@ export function FriendsPanel({
         <span className="t-footnote text-ink-3">{social.loading ? "Loading" : `${friends.length} saved`}</span>
       </header>
 
-      <Link href="/leaderboard?scope=friends" className="t-sub text-ink-2 hover:text-ink">Friends leaderboard</Link>
+      <Link href="/leaderboard?scope=friends" rel="nofollow" className="t-sub text-ink-2 hover:text-ink">Friends leaderboard</Link>
       {social.loading ? <p role="status" className="t-sub text-ink-3">Loading your friends</p> : null}
       {social.error ? <Notification title="Friends" kind="social" tone="bad" actions={<Button size="sm" variant="secondary" onClick={() => void social.refresh()}>Try again</Button>}>{social.error}</Notification> : null}
 

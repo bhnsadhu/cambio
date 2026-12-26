@@ -58,6 +58,8 @@ test("standings share tied ranks, include only accepted friends, and follow acco
     await ownPage.goto("/");
     await ownPage.getByRole("link", { name: "Friends leaderboard", exact: true }).click();
     await expect(ownPage.getByLabel("Your standing")).toContainText("2nd of 3");
+    await expect(ownPage.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+    await expect(ownPage.getByRole("link", { name: "All players", exact: true })).toHaveAttribute("rel", "nofollow");
     await expect(ownPage.getByRole("row", { name: "Your leaderboard row" })).toContainText("Ranked Player");
     await ownPage.getByRole("link", { name: "All players", exact: true }).click();
     await expect(ownPage.getByRole("region", { name: "All player standings" })).toBeVisible();
