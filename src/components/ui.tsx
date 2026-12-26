@@ -120,9 +120,9 @@ export function PlayerName({ name, isBot }: { name: string; isBot: boolean }) {
 export const DIFFICULTY_LABEL: Record<BotDifficulty, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
 
 export const DIFFICULTY_BLURB: Record<BotDifficulty, string> = {
-  easy: "Forgets older cards, misses sticks, and often wastes useful powers.",
-  medium: "Remembers its own revealed cards and plays a sensible, straightforward strategy.",
-  hard: "Tracks every revealed card, plans swaps and sticks, and targets the strongest hand.",
+  easy: "Remembers two cards. Often misses a match or skips a power.",
+  medium: "Remembers its own cards once seen. Sometimes misses a play.",
+  hard: "Tracks every card it sees. Reacts fast and targets the leader.",
 };
 
 /**
@@ -142,25 +142,29 @@ export function DifficultyPicker({
   canEdit: boolean;
   label: string;
 }) {
-  if (!canEdit) return <Chip tone={value === "hard" ? "accent" : "neutral"}>{DIFFICULTY_LABEL[value]}</Chip>;
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-full bg-surface-2 p-[3px]">
-      {BOT_DIFFICULTIES.map((d) => (
-        <button
-          key={d}
-          type="button"
-          disabled={disabled}
-          aria-pressed={value === d}
-          title={DIFFICULTY_BLURB[d]}
-          onClick={() => onChange(d)}
-          className={[
-            "press h-[26px] rounded-full px-2.5 text-[11.5px] font-medium disabled:opacity-40",
-            value === d ? "bg-ink text-bg" : "text-ink-3 hover:text-ink",
-          ].join(" ")}
-        >
-          {DIFFICULTY_LABEL[d]}
-        </button>
-      ))}
+    <div>
+      {canEdit ? (
+        <div role="group" aria-label={label} className="grid w-full max-w-64 grid-cols-3 rounded-full bg-surface-2 p-[3px]">
+          <span aria-hidden className="col-start-1 row-start-1 rounded-full bg-ink motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+            style={{ transform: `translateX(${100 * BOT_DIFFICULTIES.indexOf(value)}%)` }} />
+          {BOT_DIFFICULTIES.map((d, index) => (
+            <button
+              key={d}
+              type="button"
+              disabled={disabled}
+              aria-pressed={value === d}
+              title={DIFFICULTY_BLURB[d]}
+              onClick={() => onChange(d)}
+              style={{ gridColumnStart: index + 1 }}
+              className={`relative row-start-1 h-9 rounded-full text-xs font-medium transition-colors duration-150 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-accent ${value === d ? "text-bg" : "text-ink-2 hover:text-ink"}`}
+            >
+              {DIFFICULTY_LABEL[d]}
+            </button>
+          ))}
+        </div>
+      ) : <Chip tone={value === "hard" ? "accent" : "neutral"}>{DIFFICULTY_LABEL[value]}</Chip>}
+      <p className="t-footnote mt-2 min-h-8 text-ink-2">{DIFFICULTY_BLURB[value]}</p>
     </div>
   );
 }

@@ -48,6 +48,36 @@ function removeTables() {
 
 test.afterEach(removeTables);
 
+test("each house seat keeps its chosen level from the lobby through the deal", async ({ page }, info) => {
+  isolatedDatabase();
+  await page.addInitScript(() => localStorage.setItem("cambio:prefs", JSON.stringify({ onboarded: true })));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open a table", exact: true }).click();
+  const choices = [["Cameron", "Easy"], ["Camila", "Medium"], ["Cami", "Hard"]] as const;
+  for (const [name, level] of choices) {
+    const picker = page.getByRole("group", { name: `How ${name} plays`, exact: true });
+    const button = picker.getByRole("button", { name: level });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.reload();
+  for (const [name, level] of choices) {
+    const picker = page.getByRole("group", { name: `How ${name} plays`, exact: true });
+    await expect(picker.getByRole("button", { name: level })).toHaveAttribute("aria-pressed", "true");
+  }
+  for (const width of [320, 1366]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`lobby-${width}.png`), fullPage: true, animations: "disabled" });
+  }
+  await page.getByRole("button", { name: "Start round", exact: true }).click();
+  for (const [name, level] of choices) {
+    await expect(page.getByRole("region", { name: `${name}'s hand`, exact: true })).toContainText(`Bot · ${level}`);
+  }
+  await expect(page.locator("[data-flight-to]")).toHaveCount(0);
+});
+
 function base(tier: BotDifficulty) {
   const ctx = makeCtx(31, Date.now() - 10_001);
   const fixture = started(ctx, 1);
